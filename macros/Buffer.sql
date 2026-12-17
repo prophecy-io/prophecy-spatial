@@ -13,12 +13,9 @@
     - schema (string): Logged in default__ only; does not affect generated SQL.
     - geometryColumnName (string): Column holding WKT text; fed to ST_GeomFromText(..., 4326);
       required (empty → compiler error).
-    - distance (numeric): Buffer distance in kilometers when unit is
-      "kilometers", otherwise treated as miles and converted to meters
-      (×1609.34).
-    - unit (string): "kilometers" or "kms" (case-insensitive, whitespace
-      trimmed) uses distance×1000 as meters; any other value uses
-      miles-to-meters conversion.
+    - distance (numeric): Buffer distance in the given unit, converted to meters.
+    - unit (string): "miles" (×1609.34) or "kms"/"kilometers" (×1000),
+      case-insensitive, whitespace trimmed; any other value is a compiler error.
 
   Adapter Support:
     - Default (Spark/Databricks-style ST_*; ST_Transform 4326↔3857, ST_Buffer in meters)

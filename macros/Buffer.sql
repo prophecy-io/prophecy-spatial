@@ -65,6 +65,13 @@
     {{ exceptions.raise_compiler_error("Buffer: Please select the geometry column.") }}
   {%- endif %}
 
+  {%- set trimmed_column = geometryColumnName | trim -%}
+  {%- if trimmed_column.startswith('`') and trimmed_column.endswith('`') and trimmed_column | length > 1 -%}
+    {%- set geometry_column = trimmed_column -%}
+  {%- else -%}
+    {%- set geometry_column = '`' ~ (trimmed_column | replace('`', '``')) ~ '`' -%}
+  {%- endif -%}
+
   {%- if (unit | trim | upper) in ['KILOMETERS', 'KMS'] -%}
     {%- set distance_meters = distance * 1000 -%}
   {%- else -%}
@@ -72,12 +79,12 @@
   {%- endif -%}
 
   SELECT
-    {{geometryColumnName}} as input,
+    {{ geometry_column }} as input,
     ST_AsText(
       ST_Transform(
         ST_Buffer(
           ST_Transform(
-            ST_GeomFromText({{geometryColumnName}}, 4326),
+            ST_GeomFromText({{ geometry_column }}, 4326),
             3857
           ),
           {{distance_meters}}

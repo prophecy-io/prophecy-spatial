@@ -61,3 +61,20 @@ def test_given_awkward_column_names_when_running_then_distance_is_computed(
     assert rows[0]["distanceKilometers"] == pytest.approx(343.556, abs=1e-3)
     if passthrough:
         assert rows[0][passthrough] == "kept"
+
+
+@pytest.mark.parametrize("clashing", ["lon1", "lat1", "lon2", "lat2", "bearing_deg"])
+def test_given_input_column_named_like_a_helper_when_all_outputs_then_column_passes_through(spark, clashing):
+    rows = run_distance(spark, ["src", "dst", clashing], [(LONDON, PARIS, 5.0)], "src", "dst")
+
+    assert rows[0][clashing] == 5.0
+    assert rows[0]["distanceKilometers"] == pytest.approx(343.556, abs=1e-3)
+
+
+def test_given_input_column_named_lon1_when_only_distance_then_column_passes_through(spark):
+    rows = run_distance(
+        spark, ["src", "dst", "lon1"], [(LONDON, PARIS, 5.0)], "src", "dst", outputs=(True, False, False)
+    )
+
+    assert rows[0]["lon1"] == 5.0
+    assert rows[0]["distanceKilometers"] == pytest.approx(343.556, abs=1e-3)

@@ -1,4 +1,10 @@
+import sys
+
 from macro_harness import REPO_ROOT, render_macro
+
+sys.path.insert(0, str(REPO_ROOT / "gems"))
+
+from Buffer import Buffer  # noqa: E402
 
 
 def _normalise(sql):
@@ -15,3 +21,10 @@ def test_given_documented_example_call_when_rendered_then_sql_matches_documented
     rendered = render_macro("Buffer", "Buffer", ["roads"], [], "geom_wkt", 2, "kms")
 
     assert _normalise(rendered) == _documented_resolved_query()
+
+
+def test_given_buffer_gem_when_dialog_built_then_it_has_no_private_preview_warning():
+    dialog = Buffer().dialog()
+
+    assert "Private Preview" not in str(dialog.json())
+    assert "Private Preview" not in str(dialog)

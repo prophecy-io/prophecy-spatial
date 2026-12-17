@@ -1,10 +1,13 @@
 import dataclasses
 import json
 
-from prophecy.cb.sql.Component import Component, NodePort, NodePorts, SqlNodeMetadata
+import jinja2
+import pytest
+
+from prophecy.cb.sql.Component import BasicMacroProperties, Component, MacroParameter, NodePort, NodePorts, SqlNodeMetadata
 from prophecy.cb.sql.SqlContext import DBTMacroType, MacroDefFromSqlSource, NodeConnection, SqlContext, SqlGraph
 
-from gems.Simplify import Simplify
+from gems.Simplify import Simplify, jinja_string
 
 gem = Simplify()
 Props = Simplify.SimplifyProperties
@@ -82,3 +85,56 @@ def ports_settings(node):
 
 def test_dialog_does_not_allow_adding_or_deleting_inputs():
     assert ports_settings(gem.dialog().json()) == [False]
+
+
+def apply_for(column):
+    return gem.apply(Props(relation_name=["src"], schema="[]", geom_column_name=column))
+
+
+def load(geom_column_name, unit="'kms'"):
+    return gem.loadProperties(
+        BasicMacroProperties(
+            macroName="Simplify",
+            projectName="prophecy_spatial",
+            parameters=[
+                MacroParameter("relation_name", "['src']"),
+                MacroParameter("schema", "[]"),
+                MacroParameter("geom_column_name", geom_column_name),
+                MacroParameter("tolerance", "1"),
+                MacroParameter("unit", unit),
+            ],
+        )
+    )
+
+
+def test_apply_escapes_single_quote_in_column():
+    call = apply_for("o'geom")
+    jinja2.Environment().parse(call)
+    assert "'o\\'geom'" in call
+
+
+def test_apply_escapes_backslash_in_column():
+    call = apply_for("a\\b")
+    jinja2.Environment().parse(call)
+    assert "'a\\\\b'" in call
+
+
+def test_load_decodes_escaped_single_quote():
+    assert load("'o\\'geom'").geom_column_name == "o'geom"
+
+
+def test_load_decodes_escaped_backslash():
+    assert load("'a\\\\b'").geom_column_name == "a\\b"
+
+
+def test_load_accepts_double_quoted_arguments():
+    props = load('"geom_wkt"', '"kms"')
+    assert props.geom_column_name == "geom_wkt"
+    assert props.unit == "kms"
+
+
+@pytest.mark.parametrize("column", ["it's", "a\\b", "a\\nb", "tab\there", "caf\u00e9"])
+def test_written_column_reads_back_the_same_in_jinja_and_on_reopen(column):
+    written = jinja_string(column)
+    assert jinja2.Environment().from_string("{{ " + written + " }}").render() == column
+    assert load(written).geom_column_name == column

@@ -1,3 +1,4 @@
+import ast
 import dataclasses
 import json
 import re
@@ -5,6 +6,16 @@ from dataclasses import dataclass, field
 
 from prophecy.cb.sql.MacroBuilderBase import *
 from prophecy.cb.ui.uispec import *
+
+def jinja_string(value: str) -> str:
+    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def string_argument(raw: str) -> str:
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "'\"":
+        return ast.literal_eval(raw)
+    return raw
+
 
 class Simplify(MacroSpec):
     name: str = "Simplify"
@@ -143,9 +154,9 @@ class Simplify(MacroSpec):
         arguments = [
             str(props.relation_name),
             props.schema,
-            "'" + props.geom_column_name + "'",            
+            jinja_string(props.geom_column_name),
             str(props.tolerance),
-            "'" + props.unit + "'"
+            jinja_string(props.unit)
         ]
 
         params = ",".join([param for param in arguments])
@@ -160,9 +171,9 @@ class Simplify(MacroSpec):
         return Simplify.SimplifyProperties(
             relation_name=json.loads(parametersMap.get('relation_name').replace("'", '"')),
             schema=parametersMap.get('schema').lstrip("'").rstrip("'"),
-            geom_column_name=parametersMap.get('geom_column_name').lstrip("'").rstrip("'"),
+            geom_column_name=string_argument(parametersMap.get('geom_column_name')),
             tolerance=str(parametersMap.get("tolerance")),
-            unit=parametersMap.get('unit').lstrip("'").rstrip("'"),
+            unit=string_argument(parametersMap.get('unit')),
         )
 
     def unloadProperties(self, properties: PropertiesType) -> MacroProperties:

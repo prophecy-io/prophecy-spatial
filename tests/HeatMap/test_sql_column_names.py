@@ -57,3 +57,10 @@ def test_given_heat_expression_when_rendered_then_it_is_still_evaluated(h3_spark
     result = run_heatmap(h3_spark, "hm_names_heat", "lon", "lat", heat="weight * 2")
 
     assert result == {"CELL(1002)": 8.0, "CELL(5006)": 4.0}
+
+
+def test_given_unusual_column_names_when_rendered_then_they_are_backtick_quoted():
+    sql = render_macro("HeatMap", "HeatMap", ["pts"], "pick up lon", "lon`x", 8, 0, "weight", "constant")
+
+    assert "`pick up lon`" in sql
+    assert "`lon``x`" in sql

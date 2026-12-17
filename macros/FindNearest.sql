@@ -135,6 +135,9 @@
     {{ exceptions.raise_compiler_error("FindNearest: 'maxDistance' must be supplied.") }}
   {%- endif %}
 
+  {%- set number_regex = '([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)' -%}
+  {%- set point_regex = '[(][ \\t\\r\\n]*' ~ number_regex ~ '[ \\t\\r\\n]+' ~ number_regex -%}
+
   {#— Determine radius & distance column name —#}
   {%- if units == 'kms' -%}
     {%- set radius = 6371 -%}
@@ -204,24 +207,10 @@
     coords AS (
       SELECT
         *,
-        CAST(
-          SUBSTRING_INDEX(SUBSTRING_INDEX(src_point, '(', -1), ' ', 1)
-        AS DOUBLE) AS lon1,
-        CAST(
-          SUBSTRING_INDEX(
-            SUBSTRING_INDEX(SUBSTRING_INDEX(src_point, '(', -1), ')', 1),
-            ' ', -1
-          )
-        AS DOUBLE) AS lat1,
-        CAST(
-          SUBSTRING_INDEX(SUBSTRING_INDEX(dst_point, '(', -1), ' ', 1)
-        AS DOUBLE) AS lon2,
-        CAST(
-          SUBSTRING_INDEX(
-            SUBSTRING_INDEX(SUBSTRING_INDEX(dst_point, '(', -1), ')', 1),
-            ' ', -1
-          )
-        AS DOUBLE) AS lat2
+        TRY_CAST(REGEXP_EXTRACT(src_point, '{{ point_regex }}', 1) AS DOUBLE) AS lon1,
+        TRY_CAST(REGEXP_EXTRACT(src_point, '{{ point_regex }}', 2) AS DOUBLE) AS lat1,
+        TRY_CAST(REGEXP_EXTRACT(dst_point, '{{ point_regex }}', 1) AS DOUBLE) AS lon2,
+        TRY_CAST(REGEXP_EXTRACT(dst_point, '{{ point_regex }}', 2) AS DOUBLE) AS lat2
       FROM cross_pts
     ),
 
@@ -264,13 +253,13 @@
           ORDER BY {{ distance_col }} ASC
         ) AS rn
       FROM distances
-      WHERE
-        {%- if maxDistance == 0 %}
+      WHERE {{ distance_col }} IS NOT NULL AND
+        {%- if maxDistance | float == 0 %}
         1=1
         {%- else %}
         {{ distance_col }} <= {{ maxDistance }}
         {%- endif -%}
-        {%- if ignoreZeroDistance %} AND {{ distance_col }} <> 0{%- endif -%}
+        {%- if ignoreZeroDistance | string | lower == 'true' %} AND {{ distance_col }} <> 0{%- endif -%}
     )
 
     SELECT

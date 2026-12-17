@@ -14,10 +14,10 @@
       gem; not used by the SQL.
     - geom_column_name (string): WKT column; ST_GeomFromText(..., 4326);
       required (empty → compiler error).
-    - tolerance (numeric): Simplification tolerance in kilometers if unit is
-      "kilometers", else miles (converted to meters via ×1609.34).
-    - unit (string): "kilometers" or "kms" (case-insensitive, whitespace
-      trimmed) → tolerance×1000 meters; otherwise miles.
+    - tolerance (numeric): Simplification tolerance, must be greater than 0.
+    - unit (string): case-insensitive, whitespace trimmed. KM, KMS, KILOMETER,
+      KILOMETERS → tolerance×1000 meters; MI, MILE, MILES → tolerance×1609.34
+      meters; anything else is a compiler error.
 
   Adapter Support:
     - Default (Spark/Databricks-style ST_Simplify / ST_Transform 4326↔3857)
@@ -68,10 +68,17 @@
     {{ exceptions.raise_compiler_error("Simplify: tolerance must be a number, got '" ~ tolerance ~ "'.") }}
   {%- endif -%}
 
-  {%- if (unit | trim | upper) in ['KILOMETERS', 'KMS'] -%}
+  {%- if tolerance_value <= 0 -%}
+    {{ exceptions.raise_compiler_error("Simplify: tolerance must be greater than 0, got '" ~ tolerance ~ "'.") }}
+  {%- endif -%}
+
+  {%- set unit_name = (unit | trim | upper) -%}
+  {%- if unit_name in ['KM', 'KMS', 'KILOMETER', 'KILOMETERS'] -%}
     {%- set tolerance_meters = tolerance_value * 1000 -%}
-  {%- else -%}
+  {%- elif unit_name in ['MI', 'MILE', 'MILES'] -%}
     {%- set tolerance_meters = tolerance_value * 1609.34 -%}
+  {%- else -%}
+    {{ exceptions.raise_compiler_error("Simplify: unit must be kilometers or miles, got '" ~ unit ~ "'.") }}
   {%- endif -%}
 
   {%- set tolerance_is_finite = tolerance_meters * 0 == 0 -%}

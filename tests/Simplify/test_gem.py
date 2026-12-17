@@ -158,6 +158,36 @@ def test_validate_accepts_tolerance_that_is_a_finite_number(text):
     assert tolerance_diagnostics(text) == []
 
 
+NOT_POSITIVE = "Tolerance must be greater than 0."
+
+
+@pytest.mark.parametrize("text", ["0", "-1", "-0.5"])
+def test_validate_rejects_tolerance_that_is_zero_or_negative(text):
+    assert tolerance_diagnostics(text) == [NOT_POSITIVE]
+
+
+def test_validate_accepts_a_small_positive_tolerance():
+    assert tolerance_diagnostics("0.001") == []
+
+
+BAD_UNIT = "Units must be Kilometers or Miles."
+
+
+def unit_diagnostics(unit):
+    component, context = build(Props(geom_column_name="geom_wkt", unit=unit))
+    return [d.message for d in gem.validate(context, component) if d.path == "component.properties.unit"]
+
+
+@pytest.mark.parametrize("unit", ["furlongs", ""])
+def test_validate_rejects_an_unknown_unit(unit):
+    assert unit_diagnostics(unit) == [BAD_UNIT]
+
+
+@pytest.mark.parametrize("unit", ["kms", "miles", " KM ", "Mile"])
+def test_validate_accepts_known_unit_spellings(unit):
+    assert unit_diagnostics(unit) == []
+
+
 @pytest.mark.parametrize(
     "text, emitted",
     [("1", 1), ("0.1", 0.1), ("1e-3", 1e-3), (" 2 ", 2), (".5", 0.5), ("1.", 1.0)],

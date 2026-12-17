@@ -55,3 +55,22 @@ def test_non_numeric_tolerance_is_an_error():
 def test_tolerance_that_is_not_finite_in_meters_is_an_error(tolerance):
     with pytest.raises(RuntimeError, match="tolerance must be a finite number"):
         sql(["src"], [], "geom_wkt", tolerance, "miles")
+
+
+@pytest.mark.parametrize("tolerance", [0, -1])
+def test_tolerance_that_is_not_positive_is_an_error(tolerance):
+    with pytest.raises(RuntimeError, match="tolerance must be greater than 0"):
+        sql(["src"], [], "geom_wkt", tolerance, "kms")
+
+
+def test_km_spelling_is_kilometers():
+    assert "1000.0" in sql(["src"], [], "geom_wkt", 1, "km")
+
+
+def test_mi_spelling_is_miles():
+    assert "1609.34" in sql(["src"], [], "geom_wkt", 1, "MI")
+
+
+def test_unknown_unit_is_an_error():
+    with pytest.raises(RuntimeError, match="unit must be kilometers or miles"):
+        sql(["src"], [], "geom_wkt", 1, "furlongs")

@@ -8,8 +8,8 @@
   compilation fails with a dbt compiler error.
 
   Parameters:
-    - relation_name (list): One-element list naming the source table (e.g.
-      ['events']); default__ uses that name in FROM without backticks (pass a
+    - relation_name (list): Exactly one source table (e.g. ['events']), otherwise
+      compiler error; default__ uses that name in FROM without backticks (pass a
       qualified identifier your engine accepts).
     - longitudeColumnName / latitudeColumnName (string): Numeric lon/lat columns
       passed to h3_longlatash3; if either trims to empty, compiler error.
@@ -17,8 +17,8 @@
     - gridDistance (int): k-ring radius for smoothing; 0 skips k-ring (single cell).
     - heatColumnName (optional string): Expression summed per point; if omitted
       or empty, each point contributes 1.
-    - decayType (string, default 'constant'): 'constant' | 'linear' | 'exp' |
-      other (falls through to weight 1 in the non-linear branches when gridDistance > 0).
+    - decayType (string, default 'constant'): 'constant' | 'linear' | 'exp'; any other
+      value is a compiler error when gridDistance > 0 (ignored when gridDistance is 0).
 
   Adapter Support:
     - Default (H3 UDFs: h3_longlatash3, h3_kring, h3_distance, h3_boundaryaswkt; LATERAL VIEW explode)
@@ -86,6 +86,10 @@
     {{ exceptions.raise_compiler_error("HeatMap: Please select the latitude column.") }}
 {%- endif -%}
 
+{%- if relation_list | length != 1 -%}
+    {{ exceptions.raise_compiler_error("HeatMap: expects exactly one input table, got " ~ (relation_list | length) ~ ".") }}
+{%- endif -%}
+
 {# ── 1. decide per-point heat expression (1 if column not provided) ─────────── #}
 {%- if heatColumnName is not none and heatColumnName | trim | length > 0 -%}
     {%- set heat_expr = heatColumnName -%}
@@ -94,7 +98,19 @@
 {%- endif -%}
 
 {# normalise decayType once for SQL CASEs #}
-{%- set decay = (decayType | lower | trim) or 'constant' -%}
+{%- set decay = ((decayType or '') | lower | trim) or 'constant' -%}
+
+{%- if gridDistance == 0 or decay == 'constant' -%}
+    {%- set weight = '1' -%}
+{%- elif decay == 'linear' -%}
+    {# weight = 1 - d / (k + 1): the outer ring keeps a small, non-zero share #}
+    {%- set weight = '(1 - (h3_distance(c.h3_cell, neighbour) / (' ~ gridDistance ~ ' + 1)))' -%}
+{%- elif decay == 'exp' -%}
+    {# weight = 0.5^d: halves each ring #}
+    {%- set weight = 'POWER(0.5, h3_distance(c.h3_cell, neighbour))' -%}
+{%- else -%}
+    {{ exceptions.raise_compiler_error("HeatMap: unknown decay function '" ~ decay ~ "'. Use constant, linear or exp.") }}
+{%- endif -%}
 
 -- ── Hex-bin & weighted / decayed density ─────────────────────────────────────
 WITH points_h3 AS (
@@ -121,27 +137,7 @@ cell_counts_smoothed AS (
     -- k-ring smoothing + decay kernel
     SELECT
         neighbour AS h3_cell,
-        SUM(
-            c.raw_heat *
-            CASE
-                {% if gridDistance == 0 %}
-                    WHEN true THEN 1     -- no smoothing requested
-                {% else %}
-                    {% if decay == 'constant' %}
-                        WHEN true THEN 1
-                    {% elif decay == 'linear' %}
-                        -- 1 − d / k + 1  (outer ring gets a small, non-zero share)
-                        WHEN true THEN (1 - (h3_distance(c.h3_cell, neighbour) / ({{ gridDistance }} + 1)))
-                    {% elif decay == 'exp' %}
-                        -- halves each ring: 0.5^d
-                        WHEN true THEN POWER(0.5, h3_distance(c.h3_cell, neighbour))
-                    {% else %}  {# exponential #}
-                        -- halves each ring: 0.5^d
-                        WHEN true THEN 1
-                    {% endif %}
-                {% endif %}
-            END
-        ) AS density
+        SUM(c.raw_heat * {{ weight }}) AS density
     FROM cell_counts AS c
     LATERAL VIEW explode(
         CASE

@@ -117,7 +117,7 @@ class FindNearest(MacroSpec):
                                     .addColumn()
                                     .addColumn()
                                 )
-                                .addElement(NativeText("Maximum Distance"))
+                                .addElement(NativeText("Maximum Distance (0 = no limit)"))
                                 .addElement(
                                     ColumnsLayout(gap="1rem", height="100%")
                                     .addColumn(
@@ -153,50 +153,107 @@ class FindNearest(MacroSpec):
         )
         return dialog
 
+    @staticmethod
+    def get_schema_fields(port) -> list:
+        schema = port.schema if port is not None else None
+        if isinstance(schema, str):
+            try:
+                schema = json.loads(schema)
+            except ValueError:
+                return []
+        if not isinstance(schema, dict):
+            return []
+        return schema.get("fields") or []
+
+    @staticmethod
+    def output_name_clashes(own_names, other_names, prefix):
+        shared = {name.lower() for name in own_names} & {name.lower() for name in other_names}
+        output_names = [f"{prefix}_{name}" if name.lower() in shared else name for name in own_names]
+        seen = set()
+        clashes = []
+        for name in output_names:
+            if name.lower() in seen and name not in clashes:
+                clashes.append(name)
+            seen.add(name.lower())
+        return clashes
+
     def validate(self, context: SqlContext, component: Component) -> List[Diagnostic]:
-        # Validate the component's state
         diagnostics = super(FindNearest, self).validate(context, component)
+        props = component.properties
+        inputs = component.ports.inputs
 
-        if len(component.properties.sourceColumnName) == 0:
+        if len(props.sourceColumnName) == 0:
             diagnostics.append(
-                Diagnostic("component.properties.sourceColumnName", f"Please select a source column",
+                Diagnostic("component.properties.sourceColumnName", "Choose a source centroid column.",
+                           SeverityLevelEnum.Error)
+            )
+        if len(props.destinationColumnName) == 0:
+            diagnostics.append(
+                Diagnostic("component.properties.destinationColumnName", "Choose a target centroid column.",
                            SeverityLevelEnum.Error)
             )
 
-        if len(component.properties.destinationColumnName) == 0:
+        source_fields = self.get_schema_fields(inputs[0]) if len(inputs) > 0 else []
+        target_fields = self.get_schema_fields(inputs[1]) if len(inputs) > 1 else []
+        if not source_fields or not target_fields:
             diagnostics.append(
-                Diagnostic("component.properties.destinationColumnName", f"Please select a destination column",
+                Diagnostic("component.ports.inputs", "Connect both the source and the target input.",
                            SeverityLevelEnum.Error)
             )
+        else:
+            source_names = [field["name"] for field in source_fields]
+            target_names = [field["name"] for field in target_fields]
 
-        source_schema = (json.loads(component.ports.inputs[0].schema) if isinstance(component.ports.inputs[0].schema, str) else (component.ports.inputs[0].schema or {}))
-        target_schema = (json.loads(component.ports.inputs[1].schema) if isinstance(component.ports.inputs[1].schema, str) else (component.ports.inputs[1].schema or {}))
-        source_field_names = [field["name"] for field in source_schema["fields"]]
-        target_field_names = [field["name"] for field in target_schema["fields"]]
-
-        if len(component.properties.sourceColumnName) > 0:
-            if component.properties.sourceColumnName not in source_field_names:
+            if props.sourceColumnName and props.sourceColumnName.lower() not in {n.lower() for n in source_names}:
                 diagnostics.append(
                     Diagnostic("component.properties.sourceColumnName",
-                               f"Selected column {component.properties.sourceColumnName} is not present in input schema.",
+                               f"Source centroid column '{props.sourceColumnName}' is not in the source input.",
                                SeverityLevelEnum.Error))
-
-        if len(component.properties.destinationColumnName) > 0:
-            if component.properties.destinationColumnName not in target_field_names:
+            if props.destinationColumnName and props.destinationColumnName.lower() not in {n.lower() for n in target_names}:
                 diagnostics.append(
                     Diagnostic("component.properties.destinationColumnName",
-                               f"Selected column {component.properties.destinationColumnName} is not present in input schema.",
+                               f"Target centroid column '{props.destinationColumnName}' is not in the target input.",
                                SeverityLevelEnum.Error))
+
+            for side, own, other in (("source", source_names, target_names), ("target", target_names, source_names)):
+                for name in self.output_name_clashes(own, other, side):
+                    diagnostics.append(
+                        Diagnostic("component.ports.inputs",
+                                   f"The output would contain the column '{name}' twice. "
+                                   f"Rename the column in the {side} input.",
+                                   SeverityLevelEnum.Error))
+
+        if any(not name for name in self.get_relation_names(component, context)):
+            diagnostics.append(
+                Diagnostic("component.ports.inputs",
+                           "Each input needs a name. Give the upstream gem a label.",
+                           SeverityLevelEnum.Error))
+
+        if props.nearestPoints < 1:
+            diagnostics.append(
+                Diagnostic("component.properties.nearestPoints",
+                           "Number of nearest points is below 1, so the result will be empty.",
+                           SeverityLevelEnum.Warning))
+        if props.maxDistance < 0:
+            diagnostics.append(
+                Diagnostic("component.properties.maxDistance",
+                           "Maximum distance is negative, so the result will be empty.",
+                           SeverityLevelEnum.Warning))
+        if props.units not in ("kms", "mls", "feet", "mtr"):
+            diagnostics.append(
+                Diagnostic("component.properties.units",
+                           f"Unknown distance unit '{props.units}'. Choose kilometers, miles, feet or meters.",
+                           SeverityLevelEnum.Warning))
 
         return diagnostics
 
     def onChange(self, context: SqlContext, oldState: Component, newState: Component) -> Component:
-        # Handle changes in the component's state and return the new state
-        source_schema = (json.loads(newState.ports.inputs[0].schema) if isinstance(newState.ports.inputs[0].schema, str) else (newState.ports.inputs[0].schema or {}))
-        target_schema = (json.loads(newState.ports.inputs[1].schema) if isinstance(newState.ports.inputs[1].schema, str) else (newState.ports.inputs[1].schema or {}))
+        inputs = newState.ports.inputs
+        source_fields = self.get_schema_fields(inputs[0]) if len(inputs) > 0 else []
+        target_fields = self.get_schema_fields(inputs[1]) if len(inputs) > 1 else []
 
-        source_fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in source_schema["fields"]]
-        target_fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in target_schema["fields"]]
+        source_fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in source_fields]
+        target_fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in target_fields]
 
         relation_name = self.get_relation_names(newState, context)
 
@@ -268,19 +325,4 @@ class FindNearest(MacroSpec):
         )
 
     def updateInputPortSlug(self, component: Component, context: SqlContext):
-        # Handle changes in the component's state and return the new state
-        source_schema = (json.loads(component.ports.inputs[0].schema) if isinstance(component.ports.inputs[0].schema, str) else (component.ports.inputs[0].schema or {}))
-        target_schema = (json.loads(component.ports.inputs[1].schema) if isinstance(component.ports.inputs[1].schema, str) else (component.ports.inputs[1].schema or {}))
-
-        source_fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in source_schema["fields"]]
-        target_fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in target_schema["fields"]]
-
-        relation_name = self.get_relation_names(component, context)
-
-        newProperties = dataclasses.replace(
-            component.properties,
-            source_schema=json.dumps(source_fields_array),
-            target_schema=json.dumps(target_fields_array),
-            relation_name=relation_name
-        )
-        return component.bindProperties(newProperties)
+        return self.onChange(context, component, component)

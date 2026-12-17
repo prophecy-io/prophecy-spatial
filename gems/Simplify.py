@@ -40,6 +40,10 @@ def value_or_default(parameters, name, default):
 PLAIN_NUMBER = re.compile(r"-?\d+(\.\d+)?([eE][+-]?\d+)?")
 
 
+KILOMETER_UNITS = {"KM", "KMS", "KILOMETER", "KILOMETERS"}
+MILE_UNITS = {"MI", "MILE", "MILES"}
+
+
 def finite_float(text: str):
     try:
         number = float(text)
@@ -159,7 +163,8 @@ class Simplify(MacroSpec):
                 )   
             )
         else:
-            if finite_float(component.properties.tolerance) is None:
+            tolerance = finite_float(component.properties.tolerance)
+            if tolerance is None:
                 diagnostics.append(
                     Diagnostic(
                         "properties.tolerance",
@@ -167,6 +172,15 @@ class Simplify(MacroSpec):
                         SeverityLevelEnum.Error
                     )
                 )
+            elif tolerance <= 0:
+                diagnostics.append(
+                    Diagnostic("properties.tolerance", "Tolerance must be greater than 0.", SeverityLevelEnum.Error)
+                )
+
+        if component.properties.unit.strip().upper() not in KILOMETER_UNITS | MILE_UNITS:
+            diagnostics.append(
+                Diagnostic("component.properties.unit", "Units must be Kilometers or Miles.", SeverityLevelEnum.Error)
+            )
 
         fields = self.input_fields(component)
         connected = self.is_connected(component, context) and all(self.get_relation_names(component, context))

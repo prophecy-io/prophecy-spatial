@@ -56,7 +56,7 @@ class Simplify(MacroSpec):
         return Dialog("Simplify").addElement(
             ColumnsLayout(gap="1rem", height="100%")
             .addColumn(
-                Ports(allowInputAddOrDelete=True),
+                Ports(),
                 "content"
             )
             .addColumn(
@@ -66,8 +66,8 @@ class Simplify(MacroSpec):
                        variant="warning",
                        _children=[
                            Markdown(
-                               "**This Gem uses Databricks Spatial SQL features currently in Private Preview.**\n\n"
-                               "To enable these capabilities, please contact your Databricks representative. For more information, see the [Databricks Preview Feature Documentation](https://docs.databricks.com/en/admin/workspace-settings/manage-previews.html)."
+                               "**This Gem requires Databricks Runtime 17.1 or above.**\n\n"
+                               "The spatial SQL functions it uses are not available on Databricks SQL Classic warehouses. For more information, see the [Databricks Spatial SQL Functions Documentation](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-st-geospatial-functions)."
                             )
                        ]
                    )   

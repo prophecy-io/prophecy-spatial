@@ -124,6 +124,7 @@
             {{ lat }} AS lat,
             CONCAT(CAST({{ lon }} AS STRING), ' ', CAST({{ lat }} AS STRING)) AS coord
         FROM {{ relation_list | join(', ') }}
+        WHERE {{ lon }} IS NOT NULL AND {{ lat }} IS NOT NULL
 
     ), ordered AS (
 

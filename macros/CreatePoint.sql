@@ -7,9 +7,8 @@
   incomplete triples), compilation fails with a dbt compiler error.
 
   Parameters:
-    - relation (list): One-element list naming the source table (same role as
-      relation_name elsewhere), e.g. ['locations']; default__ wraps that name in
-      backticks.
+    - relation (string): Name of the source table (same role as relation_name
+      elsewhere), e.g. 'locations'; default__ wraps that name in backticks.
     - matchFields (list of triples): Each entry is [lon_col, lat_col, out_col].
       If any of the three names is empty, or matchFields is empty, the macro
       raises a compiler error naming the missing field.

@@ -116,44 +116,69 @@ class PolyBuild(MacroSpec):
         )
         return dialog
 
+    @staticmethod
+    def input_column_names(component: Component):
+        if not component.ports.inputs:
+            return None
+        schema = component.ports.inputs[0].schema
+        if isinstance(schema, str):
+            try:
+                schema = json.loads(schema)
+            except ValueError:
+                return None
+        if not isinstance(schema, dict) or "fields" not in schema:
+            return None
+        return [field["name"] for field in schema["fields"]]
+
     def validate(self, context: SqlContext, component: Component) -> List[Diagnostic]:
         # Validate the component's state
         diagnostics = super(PolyBuild, self).validate(context, component)
+        properties = component.properties
 
-        if component.properties.longitudeColumnName is None or component.properties.longitudeColumnName == '':
+        longitude = (properties.longitudeColumnName or "").strip()
+        latitude = (properties.latitudeColumnName or "").strip()
+        group = (properties.groupColumnName or "").strip()
+        sequence = (properties.sequenceColumnName or "").strip()
+
+        if longitude == '':
             diagnostics.append(
                 Diagnostic("component.properties.longitudeColumnName", "Please select the longitude column",
                            SeverityLevelEnum.Error))
 
-        if component.properties.latitudeColumnName is None or component.properties.latitudeColumnName == '':
+        if latitude == '':
             diagnostics.append(
                 Diagnostic("component.properties.latitudeColumnName", "Please select the latitude column",
                            SeverityLevelEnum.Error))
 
-        schema = (json.loads(component.ports.inputs[0].schema) if isinstance(component.ports.inputs[0].schema, str) else (component.ports.inputs[0].schema or {}))
-        field_names = [field["name"] for field in schema["fields"]]
-        if component.properties.longitudeColumnName !='' and component.properties.longitudeColumnName not in field_names:
+        if sequence == '':
             diagnostics.append(
-                Diagnostic("component.properties.longitudeColumnName", f"Selected longitude column {component.properties.longitudeColumnName} is not present in input schema.", SeverityLevelEnum.Error)
+                Diagnostic("component.properties.sequenceColumnName",
+                           "No Sequence Field selected: the points in each group will not be joined in your row order, so shapes may cross themselves. Select a column that numbers the points in order.",
+                           SeverityLevelEnum.Warning))
+
+        field_names = self.input_column_names(component)
+        if field_names is None:
+            return diagnostics
+
+        if longitude != '' and properties.longitudeColumnName not in field_names:
+            diagnostics.append(
+                Diagnostic("component.properties.longitudeColumnName", f"Selected longitude column {properties.longitudeColumnName} is not present in input schema.", SeverityLevelEnum.Error)
             )
 
-        if component.properties.latitudeColumnName!='' and component.properties.latitudeColumnName not in field_names:
+        if latitude != '' and properties.latitudeColumnName not in field_names:
             diagnostics.append(
-                Diagnostic("component.properties.latitudeColumnName", f"Selected latitude column {component.properties.latitudeColumnName} is not present in input schema.", SeverityLevelEnum.Error)
+                Diagnostic("component.properties.latitudeColumnName", f"Selected latitude column {properties.latitudeColumnName} is not present in input schema.", SeverityLevelEnum.Error)
             )
 
-        if component.properties.groupColumnName != '':
-            if component.properties.groupColumnName not in field_names:
-                diagnostics.append(
-                    Diagnostic("component.properties.groupColumnName", f"Selected group column {component.properties.groupColumnName} is not present in input schema.", SeverityLevelEnum.Error)
-                )
+        if group != '' and properties.groupColumnName not in field_names:
+            diagnostics.append(
+                Diagnostic("component.properties.groupColumnName", f"Selected group column {properties.groupColumnName} is not present in input schema.", SeverityLevelEnum.Error)
+            )
 
-        if component.properties.sequenceColumnName != '':
-            if component.properties.sequenceColumnName not in field_names:
-                diagnostics.append(
-                    Diagnostic("component.properties.sequenceColumnName", f"Selected sequence column {component.properties.sequenceColumnName} is not present in input schema.", SeverityLevelEnum.Error)
-                )
-
+        if sequence != '' and properties.sequenceColumnName not in field_names:
+            diagnostics.append(
+                Diagnostic("component.properties.sequenceColumnName", f"Selected sequence column {properties.sequenceColumnName} is not present in input schema.", SeverityLevelEnum.Error)
+            )
 
         return diagnostics
 

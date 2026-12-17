@@ -10,6 +10,30 @@ from prophecy.cb.sql.MacroBuilderBase import *
 from prophecy.cb.ui.uispec import *
 
 
+MATCH_TYPE_OPTIONS = (
+    ("Source Intersects Target", "intersects"),
+    ("Source Contains Target", "contains"),
+    ("Source Within Target", "within"),
+    ("Source Touches Target", "touches"),
+    ("Source Touches or Intersects Target", "touches_or_intersects"),
+    ("Source Envelope Intersects Target Envelope", "envelope"),
+)
+BIGQUERY_UNSUPPORTED_MATCH_TYPES = ("envelope",)
+
+
+def port_column_names(port):
+    raw_schema = json.loads(port.schema) if isinstance(port.schema, str) else (port.schema or {})
+    return [str(f["name"]) for f in raw_schema.get("fields", [])]
+
+
+def match_type_select_box(provider_unsupported=()):
+    select_box = SelectBox("Select Match Type")
+    for label, value in MATCH_TYPE_OPTIONS:
+        if value not in provider_unsupported:
+            select_box = select_box.addOption(label, value)
+    return select_box.bindProperty("match_type")
+
+
 class SpatialMatch(MacroSpec):
     name: str = "SpatialMatch"
     projectName: str = "prophecy_spatial"
@@ -52,9 +76,7 @@ class SpatialMatch(MacroSpec):
         """Return list[str] one compact JSON blob per input port."""
         schemas = []
         for inputPort in component.ports.inputs:
-            raw_schema = (json.loads(inputPort.schema) if isinstance(inputPort.schema, str) else (inputPort.schema or {}))
-            fields_arr = [str(f["name"]) for f in raw_schema["fields"]]
-            schemas.append(fields_arr)
+            schemas.append(port_column_names(inputPort))
         return schemas
 
 
@@ -114,14 +136,10 @@ class SpatialMatch(MacroSpec):
                                     .addElement(
                                         StackLayout(height="auto")
                                         .addElement(
-                                            SelectBox("Select Match Type")
-                                            .addOption("Source Intersects Target", "intersects")
-                                            .addOption("Source Contains Target", "contains")
-                                            .addOption("Source Within Target", "within")
-                                            .addOption("Source Touches Target", "touches")
-                                            .addOption("Source Touches or Intersects Target", "touches_or_intersects")
-                                            .addOption("Source Envelope Intersects Target Envelope", "envelope")
-                                            .bindProperty("match_type")
+                                            Condition()
+                                            .ifEqual(PropExpr("$.sql.metainfo.providerType"), StringExpr("bigquery"))
+                                            .then(match_type_select_box(BIGQUERY_UNSUPPORTED_MATCH_TYPES))
+                                            .otherwise(match_type_select_box())
                                         )
                                     )
                                 )
@@ -159,43 +177,35 @@ class SpatialMatch(MacroSpec):
     def validate(self, context: SqlContext, component: Component) -> List[Diagnostic]:
         # Validate the component's state
         diagnostics = super(SpatialMatch, self).validate(context, component)
-        if len(component.properties.source_column) == 0:
-            diagnostics.append(
-                Diagnostic("component.properties.source_column", f"Please select a source column",
-                           SeverityLevelEnum.Error)
-            )
-
-        if len(component.properties.target_column) == 0:
-            diagnostics.append(
-                Diagnostic("component.properties.target_column", f"Please select a target column",
-                           SeverityLevelEnum.Error)
-            )
-
-        if len(component.properties.match_type) == 0:
-            diagnostics.append(
-                Diagnostic("component.properties.match_type", f"Please select a match type",
-                           SeverityLevelEnum.Error)
-            )
-
-        source_schema = (json.loads(component.ports.inputs[0].schema) if isinstance(component.ports.inputs[0].schema, str) else (component.ports.inputs[0].schema or {}))
-        target_schema = (json.loads(component.ports.inputs[1].schema) if isinstance(component.ports.inputs[1].schema, str) else (component.ports.inputs[1].schema or {}))
-        source_field_names = [field["name"] for field in source_schema["fields"]]
-        target_field_names = [field["name"] for field in target_schema["fields"]]
-
-        if len(component.properties.source_column) > 0:
-            if component.properties.source_column not in source_field_names:
+        relation_names = self.get_relation_names(component, context)
+        inputs = component.ports.inputs
+        sides = (
+            ("source", 0, "Connect the source input to choose the source column."),
+            ("target", 1, "Connect the target input to choose the target column."),
+        )
+        for side, index, connect_message in sides:
+            path = f"component.properties.{side}_column"
+            column = getattr(component.properties, f"{side}_column")
+            field_names = port_column_names(inputs[index]) if index < len(inputs) else []
+            connected = index < len(relation_names) and relation_names[index] != ""
+            if not connected or len(field_names) == 0:
+                diagnostics.append(Diagnostic(path, connect_message, SeverityLevelEnum.Error))
+            elif len(column) == 0:
+                diagnostics.append(Diagnostic(path, f"Please select a {side} column", SeverityLevelEnum.Error))
+            elif column not in field_names:
                 diagnostics.append(
-                    Diagnostic("component.properties.source_column",
-                               f"Selected column {component.properties.source_column} is not present in input schema.",
+                    Diagnostic(path, f"{side.capitalize()} column '{column}' is not in the {side} input. Choose another column.",
                                SeverityLevelEnum.Error))
 
-        if len(component.properties.target_column) > 0:
-            if component.properties.target_column not in target_field_names:
-                diagnostics.append(
-                    Diagnostic("component.properties.target_column",
-                               f"Selected column {component.properties.target_column} is not present in input schema.",
-                               SeverityLevelEnum.Error))
-
+        match_type = component.properties.match_type
+        if len(match_type) == 0:
+            diagnostics.append(
+                Diagnostic("component.properties.match_type", "Please select a match type", SeverityLevelEnum.Error)
+            )
+        elif match_type not in [value for _, value in MATCH_TYPE_OPTIONS]:
+            diagnostics.append(
+                Diagnostic("component.properties.match_type", "Choose a match type from the list.", SeverityLevelEnum.Error)
+            )
 
         return diagnostics
 

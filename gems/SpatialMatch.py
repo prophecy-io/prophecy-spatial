@@ -1,3 +1,4 @@
+import ast
 import dataclasses
 import json
 import os
@@ -8,6 +9,16 @@ from collections import defaultdict
 from prophecy.cb.sql.Component import *
 from prophecy.cb.sql.MacroBuilderBase import *
 from prophecy.cb.ui.uispec import *
+
+
+def jinja_string(value: str) -> str:
+    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def read_string_argument(text: str) -> str:
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"":
+        return ast.literal_eval(text)
+    return text
 
 
 class SpatialMatch(MacroSpec):
@@ -216,9 +227,9 @@ class SpatialMatch(MacroSpec):
         arguments = [
             str(props.relation_name),
             str(props.schemas),
-            "'" + props.source_column + "'",
-            "'" + props.target_column + "'",
-            "'" + props.match_type + "'"
+            jinja_string(props.source_column),
+            jinja_string(props.target_column),
+            jinja_string(props.match_type),
         ]
         params = ",".join([param for param in arguments])
         return f'{{{{ {resolved_macro_name}({params}) }}}}'
@@ -229,12 +240,22 @@ class SpatialMatch(MacroSpec):
     def loadProperties(self, properties: MacroProperties) -> PropertiesType:
         # load the component's state given default macro property representation
         parametersMap = self.convertToParameterMap(properties.parameters)
+        defaults = SpatialMatch.SpatialMatchProperties()
+
+        def list_argument(name, default):
+            text = parametersMap.get(name)
+            return default if text is None else ast.literal_eval(text)
+
+        def string_argument(name, default):
+            text = parametersMap.get(name)
+            return default if text is None else read_string_argument(text)
+
         return SpatialMatch.SpatialMatchProperties(
-            relation_name=json.loads(parametersMap.get('relation_name').replace("'", '"')),
-            schemas=json.loads(parametersMap.get("schemas").replace("'", '"')),
-            match_type=parametersMap.get('match_type').lstrip("'").rstrip("'"),
-            source_column=parametersMap.get('source_column').lstrip("'").rstrip("'"),
-            target_column=parametersMap.get('target_column').lstrip("'").rstrip("'"),
+            relation_name=list_argument("relation_name", defaults.relation_name),
+            schemas=list_argument("schemas", defaults.schemas),
+            match_type=string_argument("match_type", defaults.match_type),
+            source_column=string_argument("source_column", defaults.source_column),
+            target_column=string_argument("target_column", defaults.target_column),
         )
 
     def unloadProperties(self, properties: PropertiesType) -> MacroProperties:

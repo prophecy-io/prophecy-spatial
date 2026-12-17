@@ -43,14 +43,36 @@ def test_given_null_source_when_computing_distance_then_null(spark):
     assert rows[1]["distanceKilometers"] is None
 
 
-def test_given_point_empty_when_ansi_on_then_query_fails(spark):
-    with pytest.raises(Exception):
-        distance_km(spark, "POINT EMPTY", PARIS)
+@pytest.mark.parametrize("source", ["POINT EMPTY", ""], ids=["point_empty", "empty_string"])
+def test_given_non_point_when_ansi_on_then_cast_fails(spark, source):
+    with pytest.raises(Exception, match="CAST_INVALID_INPUT"):
+        distance_km(spark, source, PARIS)
 
 
-def test_given_point_empty_when_ansi_off_then_null(spark):
+@pytest.mark.parametrize("source", ["POINT EMPTY", ""], ids=["point_empty", "empty_string"])
+def test_given_non_point_when_ansi_off_then_null(spark, source):
     spark.conf.set("spark.sql.ansi.enabled", "false")
     try:
-        assert distance_km(spark, "POINT EMPTY", PARIS) is None
+        assert distance_km(spark, source, PARIS) is None
     finally:
         spark.conf.set("spark.sql.ansi.enabled", "true")
+
+
+@pytest.mark.parametrize("escaped", ["false", "true"])
+@pytest.mark.parametrize(
+    "source, destination, expected",
+    [
+        ("POINT Z (0 0 50)", "POINT (0 0)", 0.0),
+        ("POINT ( 1 2 )", "POINT (1 2)", 0.0),
+        (LONDON, PARIS, 343.556),
+    ],
+    ids=["z", "spaces_inside_brackets", "london_paris"],
+)
+def test_given_escaped_string_literals_mode_when_computing_distance_then_same_result(
+    spark, escaped, source, destination, expected
+):
+    spark.conf.set("spark.sql.parser.escapedStringLiterals", escaped)
+    try:
+        assert distance_km(spark, source, destination) == pytest.approx(expected, abs=1e-3)
+    finally:
+        spark.conf.set("spark.sql.parser.escapedStringLiterals", "false")

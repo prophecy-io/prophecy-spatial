@@ -167,10 +167,10 @@
     WITH _coords AS (
       SELECT
         {{ cols_str }},
-        CAST(regexp_extract(`{{ sourceColumnNames | replace('`', '``') }}`, '\\(\\s*([^\\s)]+)', 1) AS DOUBLE) AS __distance_lon1,
-        CAST(regexp_extract(`{{ sourceColumnNames | replace('`', '``') }}`, '\\(\\s*[^\\s)]+\\s+([^\\s)]+)', 1) AS DOUBLE) AS __distance_lat1,
-        CAST(regexp_extract(`{{ destinationColumnNames | replace('`', '``') }}`, '\\(\\s*([^\\s)]+)', 1) AS DOUBLE) AS __distance_lon2,
-        CAST(regexp_extract(`{{ destinationColumnNames | replace('`', '``') }}`, '\\(\\s*[^\\s)]+\\s+([^\\s)]+)', 1) AS DOUBLE) AS __distance_lat2
+        CAST(regexp_extract(`{{ sourceColumnNames | replace('`', '``') }}`, '[(][ \t\r\n]*([^ \t\r\n)]+)', 1) AS DOUBLE) AS __distance_lon1,
+        CAST(regexp_extract(`{{ sourceColumnNames | replace('`', '``') }}`, '[(][ \t\r\n]*[^ \t\r\n)]+[ \t\r\n]+([^ \t\r\n)]+)', 1) AS DOUBLE) AS __distance_lat1,
+        CAST(regexp_extract(`{{ destinationColumnNames | replace('`', '``') }}`, '[(][ \t\r\n]*([^ \t\r\n)]+)', 1) AS DOUBLE) AS __distance_lon2,
+        CAST(regexp_extract(`{{ destinationColumnNames | replace('`', '``') }}`, '[(][ \t\r\n]*[^ \t\r\n)]+[ \t\r\n]+([^ \t\r\n)]+)', 1) AS DOUBLE) AS __distance_lat2
       FROM {{ relation_list | join(', ') }}
     )
 

@@ -15,8 +15,8 @@
       raises a compiler error naming the missing field.
     - schema (list, default []): Input schema as [{"name": ..., "dataType": ...}].
       When provided, lon/lat columns must exist in it and have a numeric type
-      (int, integer, float, double, long, decimal, bigint, smallint, tinyint),
-      else compiler error. When empty, the type check is skipped.
+      (int, integer, float, double, long, decimal, bigint, smallint, tinyint,
+      short, byte), else compiler error. When empty, the type check is skipped.
 
   Adapter Support:
     - Default (backtick-quoted table/columns; CONCAT('POINT (', lon, ' ', lat, ')') per triple)
@@ -45,7 +45,7 @@
 {%- macro default__CreatePoint(
         relation, matchFields, schema=[]
 ) -%}
-    {%- set numeric_types = ['int', 'integer', 'float', 'double', 'long', 'decimal', 'bigint', 'smallint', 'tinyint'] -%}
+    {%- set numeric_types = ['int', 'integer', 'float', 'double', 'long', 'decimal', 'bigint', 'smallint', 'tinyint', 'short', 'byte'] -%}
     {%- set type_lookup = {} -%}
     {%- for f in schema -%}
         {%- do type_lookup.update({f['name']: (f['dataType'] | lower).split('(')[0] | trim}) -%}

@@ -49,9 +49,19 @@ class CreatePoint(MacroSpec):
                 relation_name.append(upstream_label)
         return relation_name
 
+    def _input_schema(self, component: Component) -> dict:
+        if not component.ports.inputs:
+            return {}
+        schema = component.ports.inputs[0].schema
+        if isinstance(schema, str):
+            return json.loads(schema) if schema.strip() else {}
+        return schema or {}
+
+    def _input_fields(self, component: Component) -> list:
+        return self._input_schema(component).get("fields", [])
+
     def onButtonClick(self, state: Component[CreatePointProperties]):
-        _addFields = state.properties.addFields
-        _addFields.append(self.AddMatchField())
+        _addFields = [*state.properties.addFields, self.AddMatchField()]
         return state.bindProperties(dataclasses.replace(state.properties, addFields=_addFields))
 
     def dialog(self) -> Dialog:
@@ -122,77 +132,39 @@ class CreatePoint(MacroSpec):
             diagnostics.append(
                 Diagnostic("component.properties.addFields", "Please add at least one point", SeverityLevelEnum.Error))
 
-        # Check 2: If fields are having only numeric fields
-        numeric_types = {"int", "integer", "float", "double", "long", "decimal", "bigint", "smallint", "tinyint"}
-
-        # Step 1: Load and parse the schema
-        schema = (json.loads(component.ports.inputs[0].schema) if isinstance(component.ports.inputs[0].schema, str) else (component.ports.inputs[0].schema or {}))
-        type_lookup = {field["name"]: field["dataType"]["type"].lower() for field in schema["fields"]}
-
-        # Step 2: Iterate through fields and check if the longitude column is numeric
-        for field in component.properties.addFields:
-            if field.longitudeColumnName and type_lookup.get(field.longitudeColumnName, "").lower().split("(")[0].strip() not in numeric_types:
-                diagnostics.append(
-                    Diagnostic("component.properties.addFields", "Please give a longitude field with numeric data type", SeverityLevelEnum.Error))
-
-            if field.latitudeColumnName and type_lookup.get(field.latitudeColumnName, "").lower().split("(")[0].strip() not in numeric_types:
-                diagnostics.append(
-                    Diagnostic("component.properties.addFields", "Please give a latitude field with numeric data type", SeverityLevelEnum.Error))
-
-        # Check 2: Null checks for fields
-        for field in component.properties.addFields:
-            if field.longitudeColumnName == "":
-                diagnostics.append(
-                    Diagnostic("component.properties.addFields", "Please select the longitude column name", SeverityLevelEnum.Error))
-            if field.latitudeColumnName == "":
-                diagnostics.append(
-                    Diagnostic("component.properties.addFields", "Please select the latitude column name", SeverityLevelEnum.Error))
-            if field.targetColumnName == "":
-                diagnostics.append(
-                    Diagnostic("component.properties.addFields", "Please provide a target column name", SeverityLevelEnum.Error))
-
-        # Check 3: If schema is updated but not selected fields
-        # Extract all column names from the schema (same parsed structure as above)
-        field_names = [field["name"] for field in schema["fields"]]
-
-        # Extract longitude column names from addFields
-        match_longitude_field = [field.longitudeColumnName for field in component.properties.addFields if field.longitudeColumnName]
-        # Identify missing columns
-        missing_match_longitude_columns = [col for col in match_longitude_field if col not in field_names]
-
-        # Append diagnostic if any are missing
-        if missing_match_longitude_columns:
+        if "fields" not in self._input_schema(component):
             diagnostics.append(
-                Diagnostic(
-                    "component.properties.addFields",
-                    f"Selected matchField columns {missing_match_longitude_columns} is not present in input schema.",
-                    SeverityLevelEnum.Error
-                )
-            )
+                Diagnostic("component.properties.addFields", "Connect an input to choose the longitude and latitude columns.", SeverityLevelEnum.Error))
+            return diagnostics
 
-        # Extract latitude column names from addFields
-        match_latitude_field = [field.latitudeColumnName for field in component.properties.addFields if field.latitudeColumnName]
-        # Identify missing columns
-        missing_match_latitude_columns = [col for col in match_latitude_field if col not in field_names]
+        numeric_types = {"int", "integer", "float", "double", "long", "decimal", "bigint", "smallint", "tinyint", "short", "byte"}
+        type_lookup = {field["name"]: field["dataType"]["type"].lower().split("(")[0].strip() for field in self._input_fields(component)}
 
-        # Append diagnostic if any are missing
-        if missing_match_latitude_columns:
-            diagnostics.append(
-                Diagnostic(
-                    "component.properties.addFields",
-                    f"Selected matchField columns {missing_match_latitude_columns} is not present in input schema.",
-                    SeverityLevelEnum.Error
-                )
-            )
+        for row, field in enumerate(component.properties.addFields, start=1):
+            for label, column in (("longitude", field.longitudeColumnName), ("latitude", field.latitudeColumnName)):
+                if column == "":
+                    message = f"Row {row}: Please select the {label} column name"
+                elif column not in type_lookup:
+                    message = f"Row {row}: {label} column '{column}' is not in the input. Choose another column."
+                elif type_lookup[column] not in numeric_types:
+                    message = f"Row {row}: {label} column '{column}' is {type_lookup[column]}; choose a numeric column."
+                else:
+                    continue
+                diagnostics.append(Diagnostic("component.properties.addFields", message, SeverityLevelEnum.Error))
+            if field.targetColumnName.strip() == "":
+                diagnostics.append(
+                    Diagnostic("component.properties.addFields", f"Row {row}: Please provide a target column name", SeverityLevelEnum.Error))
 
         return diagnostics
 
+    def _with_input_schema(self, component: Component, context: SqlContext) -> Component:
+        fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in self._input_fields(component)]
+        relation_name = self.get_relation_names(component, context)
+        return replace(component, properties=replace(component.properties, relation_name=relation_name, schema=json.dumps(fields_array)))
+
     def onChange(self, context: SqlContext, oldState: Component, newState: Component) -> Component:
         # Handle changes in the component's state and return the new state
-        schema = (json.loads(newState.ports.inputs[0].schema) if isinstance(newState.ports.inputs[0].schema, str) else (newState.ports.inputs[0].schema or {}))
-        fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in schema["fields"]]
-        relation_name = self.get_relation_names(newState, context)
-        return (replace(newState, properties=replace(newState.properties, relation_name=relation_name, schema=json.dumps(fields_array))))
+        return self._with_input_schema(newState, context)
 
     def apply(self, props: CreatePointProperties) -> str:
         # generate the actual macro call given the component's state
@@ -279,7 +251,4 @@ class CreatePoint(MacroSpec):
         )
 
     def updateInputPortSlug(self, component: Component, context: SqlContext):
-        schema = (json.loads(component.ports.inputs[0].schema) if isinstance(component.ports.inputs[0].schema, str) else (component.ports.inputs[0].schema or {}))
-        fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in schema["fields"]]
-        relation_name = self.get_relation_names(component, context)
-        return (replace(component, properties=replace(component.properties, relation_name=relation_name, schema=json.dumps(fields_array))))
+        return self._with_input_schema(component, context)

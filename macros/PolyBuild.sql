@@ -16,6 +16,7 @@
       (polyline) fails the query at runtime via raise_error().
     - longitudeColumnName / latitudeColumnName (string): Required;
       adapter.quote applied; empty/whitespace → compiler error.
+      Rows where either value is NULL are skipped.
     - groupColumnName (string, default ''): If non-empty, groups by this column;
       else a constant grouping key of 1.
     - sequenceColumnName (string, default ''): If non-empty, prepended into the

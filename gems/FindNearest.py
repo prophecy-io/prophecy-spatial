@@ -3,7 +3,6 @@ from dataclasses import dataclass, field
 import dataclasses
 import json
 
-from collections import defaultdict
 from prophecy.cb.sql.Component import *
 from prophecy.cb.sql.MacroBuilderBase import *
 from prophecy.cb.ui.uispec import *
@@ -52,12 +51,6 @@ class FindNearest(MacroSpec):
         return relation_name
 
     def dialog(self) -> Dialog:
-        horizontalDivider = HorizontalDivider()
-        renameMethod = SelectBox("") \
-            .addOption("Edit prefix/suffix", "editPrefixSuffix") \
-            .addOption("Advanced rename", "advancedRename") \
-            .bindProperty("renameMethod")
-
         dialog = Dialog("FindNearest") \
             .addElement(
             ColumnsLayout(gap="1rem", height="100%")

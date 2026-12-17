@@ -91,12 +91,12 @@ class SpatialMatch(MacroSpec):
                                     .addElement(
                                     ColumnsLayout(gap="1rem", height="100%")
                                         .addColumn(
-                                            SchemaColumnsDropdown("Source (smaller geometry - e.g. points or lines)")
+                                            SchemaColumnsDropdown("Source geometry (e.g. points or lines)")
                                         .bindSchema("component.ports.inputs[0].schema")
                                         .bindProperty("source_column")
                                     )
                                         .addColumn(
-                                            SchemaColumnsDropdown("Target (larger shapes - e.g. polygons)")
+                                            SchemaColumnsDropdown("Target geometry (e.g. polygons)")
                                         .bindSchema("component.ports.inputs[1].schema")
                                         .bindProperty("target_column")
                                     )

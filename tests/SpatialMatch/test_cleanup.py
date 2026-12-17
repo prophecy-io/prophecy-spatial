@@ -31,7 +31,7 @@ def test_given_connected_component_when_input_port_slug_updated_then_same_as_on_
     assert from_slug.properties.relation_name == ["points", "regions"]
 
 
-@pytest.mark.parametrize("stale_text", ["Private Preview", "Destination"])
+@pytest.mark.parametrize("stale_text", ["Private Preview", "Destination", "smaller geometry"])
 def test_given_dialog_when_built_then_stale_wording_is_absent(stale_text):
     dialog_json = json.dumps(SpatialMatch().dialog().json())
 

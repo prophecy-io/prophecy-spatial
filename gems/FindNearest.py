@@ -23,6 +23,14 @@ def _decode(text, default=""):
     return text
 
 
+def _decode_list(text):
+    text = text or "[]"
+    try:
+        return json.loads(text)
+    except ValueError:
+        return ast.literal_eval(text)
+
+
 def _number(value) -> str:
     return str(int(value)) if float(value) == int(value) else str(value)
 
@@ -253,7 +261,7 @@ class FindNearest(MacroSpec):
         parametersMap = self.convertToParameterMap(properties.parameters)
         defaults = FindNearest.FindNearestProperties()
         return FindNearest.FindNearestProperties(
-            relation_name=ast.literal_eval(parametersMap.get('relation_name') or "[]"),
+            relation_name=_decode_list(parametersMap.get('relation_name')),
             source_schema=parametersMap.get('source_schema') or defaults.source_schema,
             target_schema=parametersMap.get('target_schema') or defaults.target_schema,
             sourceColumnName=_decode(parametersMap.get('sourceColumnName'), defaults.sourceColumnName),

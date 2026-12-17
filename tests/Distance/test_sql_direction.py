@@ -62,3 +62,18 @@ def test_given_destination_at_south_pole_when_running_then_direction_is_null(spa
 
     assert row["cardinal_direction"] is None
     assert row["direction_degrees"] is None
+
+
+def test_given_source_at_north_pole_when_running_then_direction_is_defined_and_south(spark):
+    row = run_pair(spark, "POINT (0 90)", "POINT (10 0)")
+
+    assert row["cardinal_direction"] == "S"
+    assert row["direction_degrees"] == pytest.approx(179.7321, abs=1e-3)
+
+
+@pytest.mark.parametrize("source, destination", [("POINT (0 0)", "POINT (180 0)"), ("POINT (180 0)", "POINT (0 0)")])
+def test_given_exact_half_world_longitude_gap_when_running_then_tie_resolves_to_west(spark, source, destination):
+    row = run_pair(spark, source, destination)
+
+    assert row["cardinal_direction"] == "W"
+    assert row["direction_degrees"] == pytest.approx(270.0, abs=1e-9)

@@ -172,3 +172,138 @@ def test_apply_emits_tolerance_as_a_literal_jinja_can_parse(text, emitted):
 def test_apply_keeps_plain_tolerance_text_unchanged():
     call = gem.apply(Props(relation_name=["src"], schema="[]", geom_column_name="g", tolerance="1e-3"))
     assert ",'g',1e-3,'kms'" in call
+
+
+CONNECT = "Connect an input dataset."
+
+
+def with_schema(component, schema):
+    port = dataclasses.replace(component.ports.inputs[0], schema=schema)
+    return component.bindPorts(dataclasses.replace(component.ports, inputs=[port]))
+
+
+def without_input_port(component):
+    return component.bindPorts(dataclasses.replace(component.ports, inputs=[]))
+
+
+def without_upstream_label(context):
+    return dataclasses.replace(context, graph=SqlGraph(connections=context.graph.connections, nodes={"n0": SqlNodeMetadata(label=None)}))
+
+
+UNUSABLE_INPUTS = {
+    "schema_none": lambda component: with_schema(component, None),
+    "schema_empty_object": lambda component: with_schema(component, "{}"),
+    "no_input_port": without_input_port,
+}
+
+
+@pytest.fixture(params=UNUSABLE_INPUTS)
+def unusable(request):
+    component, context = build(Props(geom_column_name="geom_wkt"))
+    return UNUSABLE_INPUTS[request.param](component), context, request.param
+
+
+def test_on_change_without_usable_input_gives_empty_fields(unusable):
+    component, context, case = unusable
+    result = gem.onChange(context, component, component).properties
+    assert result.schema == "[]"
+    assert result.relation_name == ([] if case == "no_input_port" else ["src"])
+
+
+def test_update_input_port_slug_without_usable_input_gives_empty_fields(unusable):
+    component, context, case = unusable
+    result = gem.updateInputPortSlug(component, context).properties
+    assert result.schema == "[]"
+    assert result.relation_name == ([] if case == "no_input_port" else ["src"])
+
+
+def test_validate_without_input_port_asks_to_connect_a_dataset():
+    component, context = build(Props(geom_column_name="geom_wkt"))
+    assert [d.message for d in gem.validate(context, without_input_port(component))] == [CONNECT]
+
+
+def test_validate_with_unconnected_input_port_asks_to_connect_a_dataset():
+    component, context = build(Props(geom_column_name="geom_wkt"))
+    context = dataclasses.replace(context, graph=SqlGraph(connections=[], nodes={}))
+    assert [d.message for d in gem.validate(context, component)] == [CONNECT]
+
+
+@pytest.mark.parametrize("schema", [None, "{}"])
+def test_validate_connected_input_without_schema_yet_reports_nothing(schema):
+    component, context = build(Props(geom_column_name="geom_wkt"))
+    assert gem.validate(context, with_schema(component, schema)) == []
+
+
+def test_validate_asks_to_connect_when_upstream_has_no_label():
+    component, context = build(Props(geom_column_name="geom_wkt"))
+    context = without_upstream_label(context)
+    component = gem.onChange(context, component, component)
+    assert component.properties.relation_name == [""]
+    assert [d.message for d in gem.validate(context, component)] == [CONNECT]
+
+
+def test_validate_names_the_missing_geometry_column():
+    component, context = build(Props(geom_column_name="shape"))
+    assert [d.message for d in gem.validate(context, component)] == [
+        "Geometry column 'shape' is not in the input dataset. Select a column from the list."
+    ]
+
+
+def load_parameters(**arguments):
+    return gem.loadProperties(
+        BasicMacroProperties(
+            macroName="Simplify",
+            projectName="prophecy_spatial",
+            parameters=[MacroParameter(name, value) for name, value in arguments.items()],
+        )
+    )
+
+
+def test_load_defaults_a_missing_unit():
+    assert load_parameters(relation_name="['src']", geom_column_name="'g'", tolerance="1").unit == "kms"
+
+
+def test_load_defaults_a_missing_tolerance():
+    assert load_parameters(relation_name="['src']", geom_column_name="'g'", unit="'miles'").tolerance == "1"
+
+
+def test_load_with_every_argument_missing_gives_the_defaults():
+    assert load_parameters() == Props()
+
+
+def test_load_keeps_tolerance_text():
+    assert load_parameters(tolerance="1e-3").tolerance == "1e-3"
+
+
+@pytest.mark.parametrize("written, expected", [("['src']", ["src"]), ('["O\'Brien"]', ["O'Brien"])])
+def test_load_decodes_relation_name_as_apply_writes_it(written, expected):
+    assert load_parameters(relation_name=written).relation_name == expected
+
+
+def test_apply_output_for_an_apostrophe_relation_name_loads_back():
+    call = gem.apply(Props(relation_name=["O'Brien"], schema="[]", geom_column_name="g"))
+    written = str(["O'Brien"])
+    assert written in call
+    assert load_parameters(relation_name=written).relation_name == ["O'Brien"]
+
+
+def test_relation_name_with_apostrophe_survives_unload_then_load():
+    props = Props(relation_name=["O'Brien"], schema="[]", geom_column_name="g")
+    assert gem.loadProperties(gem.unloadProperties(props)).relation_name == ["O'Brien"]
+
+
+def test_load_wraps_a_single_relation_name_in_a_list():
+    assert load_parameters(relation_name="'src'").relation_name == ["src"]
+
+
+def test_load_reads_a_quoted_tolerance_as_its_number_text():
+    assert load_parameters(tolerance="'0.5'").tolerance == "0.5"
+
+
+def test_load_keeps_an_empty_tolerance_for_validation_to_report():
+    assert load_parameters(relation_name="['src']", geom_column_name="'g'", tolerance="", unit="'kms'").tolerance == ""
+
+
+@pytest.mark.parametrize("raw", ["{}", "1", "None", "[1, 2]", "not a list"])
+def test_load_ignores_relation_names_that_are_not_a_list_of_names(raw):
+    assert load_parameters(relation_name=raw).relation_name == []

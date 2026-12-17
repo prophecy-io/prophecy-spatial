@@ -18,6 +18,25 @@ def string_argument(raw: str) -> str:
     return raw
 
 
+def relation_names_argument(raw) -> list:
+    for decode in (ast.literal_eval, json.loads):
+        try:
+            names = decode(raw or "")
+        except (ValueError, SyntaxError):
+            continue
+        if isinstance(names, str):
+            return [names]
+        if isinstance(names, list) and all(isinstance(name, str) for name in names):
+            return names
+        return []
+    return []
+
+
+def value_or_default(parameters, name, default):
+    value = parameters.get(name)
+    return default if value is None else value
+
+
 PLAIN_NUMBER = re.compile(r"-?\d+(\.\d+)?([eE][+-]?\d+)?")
 
 
@@ -73,6 +92,18 @@ class Simplify(MacroSpec):
                             upstream_label = upstream_node.label
                 relation_name.append(upstream_label)
         return relation_name
+
+    def input_fields(self, component: Component):
+        if not component.ports.inputs:
+            return None
+        schema = component.ports.inputs[0].schema or {}
+        if isinstance(schema, str):
+            schema = json.loads(schema)
+        return schema.get("fields", [])
+
+    def is_connected(self, component: Component, context: SqlContext) -> bool:
+        port_ids = {port.id for port in component.ports.inputs}
+        return any(connection.targetPort in port_ids for connection in context.graph.connections)
 
     def restrict_input_ports(self, component: Component) -> Component:
         if len(component.ports.inputs) <= self.maxNumOfInputPorts:
@@ -137,24 +168,29 @@ class Simplify(MacroSpec):
                     )
                 )
 
+        fields = self.input_fields(component)
+        connected = self.is_connected(component, context) and all(self.get_relation_names(component, context))
+        if not connected:
+            diagnostics.append(
+                Diagnostic("component.ports.inputs", "Connect an input dataset.", SeverityLevelEnum.Error))
+
         if len(component.properties.geom_column_name) == 0:
             diagnostics.append(
                 Diagnostic("component.properties.geom_column_name", "Please select the geometry column",
                            SeverityLevelEnum.Error))
-        else:
-            schema = (json.loads(component.ports.inputs[0].schema) if isinstance(component.ports.inputs[0].schema, str) else (component.ports.inputs[0].schema or {}))
-            field_names = [field["name"] for field in schema["fields"]]
+        elif connected and fields:
+            field_names = [field["name"] for field in fields]
             if component.properties.geom_column_name not in field_names:
                 diagnostics.append(
                     Diagnostic("component.properties.geom_column_name",
-                               f"Selected geometry column {component.properties.geom_column_name} is not present in input schema.",
+                               f"Geometry column '{component.properties.geom_column_name}' is not in the input dataset. "
+                               "Select a column from the list.",
                                SeverityLevelEnum.Error))
         return diagnostics
 
     def onChange(self, context: SqlContext, oldState: Component, newState: Component) -> Component:
         # Handle changes in the component's state and return the new state
-        schema = (json.loads(newState.ports.inputs[0].schema) if isinstance(newState.ports.inputs[0].schema, str) else (newState.ports.inputs[0].schema or {}))
-        fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in schema["fields"]]
+        fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in self.input_fields(newState) or []]
         newState = self.restrict_input_ports(newState)
         relation_name = self.get_relation_names(newState, context)
 
@@ -186,12 +222,13 @@ class Simplify(MacroSpec):
     def loadProperties(self, properties: MacroProperties) -> PropertiesType:
         # load the component's state given default macro property representation
         parametersMap = self.convertToParameterMap(properties.parameters)
+        defaults = Simplify.SimplifyProperties()
         return Simplify.SimplifyProperties(
-            relation_name=json.loads(parametersMap.get('relation_name').replace("'", '"')),
-            schema=parametersMap.get('schema').lstrip("'").rstrip("'"),
-            geom_column_name=string_argument(parametersMap.get('geom_column_name')),
-            tolerance=str(parametersMap.get("tolerance")),
-            unit=string_argument(parametersMap.get('unit')),
+            relation_name=relation_names_argument(parametersMap.get('relation_name')),
+            schema=(value_or_default(parametersMap, 'schema', defaults.schema)).lstrip("'").rstrip("'"),
+            geom_column_name=string_argument(value_or_default(parametersMap, 'geom_column_name', defaults.geom_column_name)),
+            tolerance=string_argument(value_or_default(parametersMap, 'tolerance', defaults.tolerance)),
+            unit=string_argument(value_or_default(parametersMap, 'unit', defaults.unit)),
         )
 
     def unloadProperties(self, properties: PropertiesType) -> MacroProperties:
@@ -209,8 +246,7 @@ class Simplify(MacroSpec):
         )
 
     def updateInputPortSlug(self, component: Component, context: SqlContext):
-        schema = (json.loads(component.ports.inputs[0].schema) if isinstance(component.ports.inputs[0].schema, str) else (component.ports.inputs[0].schema or {}))
-        fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in schema["fields"]]
+        fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in self.input_fields(component) or []]
         relation_name = self.get_relation_names(component, context)
 
         newProperties = dataclasses.replace(

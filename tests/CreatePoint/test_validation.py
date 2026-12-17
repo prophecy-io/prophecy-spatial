@@ -73,10 +73,12 @@ def test_given_whitespace_only_target_when_validate_then_asks_for_target_name(ta
     assert validation_messages(component) == ["Row 1: Please provide a target column name"]
 
 
-def test_given_padded_target_when_validate_then_no_messages():
+def test_given_padded_target_when_validate_then_asks_to_remove_spaces():
     component = component_for(point("lon", "lat", " geom "))
 
-    assert validation_messages(component) == []
+    assert validation_messages(component) == [
+        "Row 1: target column name ' geom ' starts or ends with a space. Remove the spaces."
+    ]
 
 
 def test_given_state_with_point_when_add_point_clicked_then_old_state_is_unchanged():

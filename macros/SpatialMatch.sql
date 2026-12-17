@@ -3,9 +3,10 @@
   ======================
 
   Spatially joins two relations on WKT geometry columns: cross join filtered by
-  ST_* predicates (intersects, contains, within, touches, combined touches OR
-  intersects, or envelope intersection). Output columns are driven by two column
-  lists—source columns keep plain names, target columns are prefixed target_.
+  ST_* predicates (intersects, contains, within, touches, touches or intersects
+  (evaluated as intersects), or envelope intersection). Output columns are driven
+  by two column lists—source columns keep plain names, target columns are
+  prefixed target_.
 
   Parameters:
     - relation_name (list of two strings): [source_relation, target_relation];
@@ -92,6 +93,7 @@
 
   {% set fn_map = {
     'intersects': 'ST_Intersects',
+    'touches_or_intersects': 'ST_Intersects',
     'contains': 'ST_Contains',
     'within': 'ST_Within',
     'touches': 'ST_Touches'
@@ -127,15 +129,6 @@
         ST_GeomFromText(source.{{ quoted_source_column }}),
         ST_GeomFromText(target.{{ quoted_target_column }})
       )
-    {% elif match_type == 'touches_or_intersects' %}
-      ST_Touches(
-        ST_GeomFromText(source.{{ quoted_source_column }}),
-        ST_GeomFromText(target.{{ quoted_target_column }})
-      )
-      OR ST_Intersects(
-        ST_GeomFromText(source.{{ quoted_source_column }}),
-        ST_GeomFromText(target.{{ quoted_target_column }})
-      )
     {% elif match_type == 'envelope' %}
       ST_Intersects(
         ST_Envelope(ST_GeomFromText(source.{{ quoted_source_column }})),
@@ -167,6 +160,7 @@
 
   {% set fn_map = {
     'intersects': 'ST_INTERSECTS',
+    'touches_or_intersects': 'ST_INTERSECTS',
     'contains': 'ST_CONTAINS',
     'within': 'ST_WITHIN',
     'touches': 'ST_TOUCHES'
@@ -199,9 +193,6 @@
   WHERE
     {% if spatial_fn %}
       {{ spatial_fn }}({{ source_geog }}, {{ target_geog }})
-    {% elif match_type == 'touches_or_intersects' %}
-      ST_TOUCHES({{ source_geog }}, {{ target_geog }})
-      OR ST_INTERSECTS({{ source_geog }}, {{ target_geog }})
     {% elif match_type == 'envelope' %}
       {{ exceptions.raise_compiler_error("SpatialMatch: match_type 'envelope' is not supported on BigQuery") }}
     {% else %}

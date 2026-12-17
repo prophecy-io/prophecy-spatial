@@ -65,8 +65,9 @@ def test_given_non_point_when_ansi_off_then_null(spark, source):
         ("POINT Z (0 0 50)", "POINT (0 0)", 0.0),
         ("POINT ( 1 2 )", "POINT (1 2)", 0.0),
         (LONDON, PARIS, 343.556),
+        ("POINT (\t1\r\n2\n)", "POINT (1 2)", 0.0),
     ],
-    ids=["z", "spaces_inside_brackets", "london_paris"],
+    ids=["z", "spaces_inside_brackets", "london_paris", "tab_cr_lf_inside_brackets"],
 )
 def test_given_escaped_string_literals_mode_when_computing_distance_then_same_result(
     spark, escaped, source, destination, expected

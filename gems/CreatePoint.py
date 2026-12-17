@@ -1,3 +1,4 @@
+import ast
 import dataclasses
 import re
 from collections import defaultdict
@@ -8,6 +9,18 @@ import json
 
 class MatchField(ABC):
     pass
+
+
+def parse_literal(text, default):
+    text = str(text).strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    try:
+        return ast.literal_eval(text)
+    except (ValueError, SyntaxError):
+        return default
 
 
 class CreatePoint(MacroSpec):
@@ -207,7 +220,7 @@ class CreatePoint(MacroSpec):
             grouped_fields.append([field.longitudeColumnName,field.latitudeColumnName,field.targetColumnName])
 
         # Macro: CreatePoint(relation, matchFields, schema) — matchFields is a list of triples
-        match_fields_json = json.dumps(grouped_fields)
+        match_fields_json = json.dumps(grouped_fields, ensure_ascii=False)
         arguments = ["'" + table_name + "'", match_fields_json, props.schema or "[]"]
         params = ",".join([param for param in arguments])
         return f'{{{{ {resolved_macro_name}({params}) }}}}'
@@ -224,15 +237,16 @@ class CreatePoint(MacroSpec):
             relation_name = []
         else:
             s = str(raw_rel).strip()
-            try:
-                relation_name = json.loads(s.replace("'", '"'))
-                if not isinstance(relation_name, list):
-                    relation_name = [str(relation_name)]
-            except json.JSONDecodeError:
+            parsed_rel = parse_literal(s, None)
+            if isinstance(parsed_rel, list):
+                relation_name = parsed_rel
+            elif parsed_rel is not None:
+                relation_name = [str(parsed_rel)]
+            else:
                 relation_name = [p for p in s.split(",") if p.strip()] or [s]
 
         raw_mf = parametersMap.get("matchFields") or parametersMap.get("addFields") or "[]"
-        parsed_mf = json.loads(str(raw_mf).replace("'", '"'))
+        parsed_mf = parse_literal(raw_mf, [])
         if not isinstance(parsed_mf, list):
             parsed_mf = []
 
@@ -263,7 +277,7 @@ class CreatePoint(MacroSpec):
 
     def unloadProperties(self, properties: PropertiesType) -> MacroProperties:
         # convert component's state to default macro property representation
-        table_name = ",".join(str(rel) for rel in properties.relation_name)
+        table_name = "'" + ",".join(str(rel) for rel in properties.relation_name) + "'"
         match_fields = [
             [f.longitudeColumnName, f.latitudeColumnName, f.targetColumnName]
             for f in properties.addFields
@@ -273,7 +287,7 @@ class CreatePoint(MacroSpec):
             projectName=self.projectName,
             parameters=[
                 MacroParameter("relation", table_name),
-                MacroParameter("matchFields", json.dumps(match_fields)),
+                MacroParameter("matchFields", json.dumps(match_fields, ensure_ascii=False)),
                 MacroParameter("schema", str(properties.schema)),
             ],
         )

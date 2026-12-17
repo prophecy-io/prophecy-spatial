@@ -200,7 +200,7 @@ class PolyBuild(MacroSpec):
         # load the component's state given default macro property representation
         parametersMap = self.convertToParameterMap(properties.parameters)
         return PolyBuild.PolyBuildProperties(
-            relation_name=ast.literal_eval(parametersMap.get('relation_name')),
+            relation_name=ast.literal_eval(parametersMap.get('relation_name') or '[]'),
             buildMethod=read_string_argument(parametersMap.get('buildMethod') or ''),
             longitudeColumnName=read_string_argument(parametersMap.get('longitudeColumnName') or ''),
             latitudeColumnName=read_string_argument(parametersMap.get('latitudeColumnName') or ''),

@@ -92,3 +92,7 @@ def test_given_ordinary_saved_call_when_loaded_then_applied_then_same_call_is_ge
     assert PolyBuild().apply(load()) == (
         "{{ prophecy_spatial.PolyBuild(['tracks'],'SequencePolygon','lon','lat','route_id','seq') }}"
     )
+
+
+def test_given_saved_call_without_relation_name_when_loaded_then_relation_list_is_empty():
+    assert load(omit=("relation_name",)).relation_name == []

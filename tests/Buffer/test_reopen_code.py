@@ -29,7 +29,6 @@ def argument_texts(call_code):
     return call_code[call_code.index("Buffer(") + len("Buffer("): call_code.rindex(")")]
 
 
-
 def load(**texts):
     return Buffer().loadProperties(saved_call(**texts))
 

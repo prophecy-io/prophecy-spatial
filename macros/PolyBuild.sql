@@ -2,27 +2,30 @@
   PolyBuild Macro Gem
   ===================
 
-  Groups rows and builds one WKT polygon or linestring per group by ordering
-  coordinate pairs (optionally by a sequence column). If lon/lat names are
-  missing, compilation fails with a dbt compiler error.
+  Builds one WKT polygon or linestring per group. Missing lon/lat names fail
+  compilation.
+
+  Output (other input columns are dropped): grouping_column_name (only if
+  groupColumnName is set; fixed name) and geometry_wkt (STRING, WKT).
+
+  Vertex order within a group:
+    - With a sequence column: sorted by that column's own type (string '10'
+      before '2'; NULL first); ties broken by the text "<lon> <lat>".
+    - Without one: sorted by the text CONCAT(lon, lat), which does NOT follow
+      row order and can self-cross a polygon. Set a sequence column.
 
   Parameters:
-    - relation_name (list): One-element list naming the source relation (e.g.
-      ['tracks']); default__ uses that name in FROM; adapter.quote is not applied
-      to the relation itself (pass identifier as your engine expects).
+    - relation_name (list): One-element list naming the source, used as-is in FROM.
     - buildMethod (string): Compared lowercased to 'sequencepolygon' vs
-      'sequencepolyline' to choose POLYGON((...)) vs LINESTRING(...). A group
-      with fewer than 3 distinct points (polygon) or 2 distinct points
-      (polyline) fails the query at runtime via raise_error().
+      'sequencepolyline' to choose POLYGON vs LINESTRING. Fewer than 3 distinct
+      points (polygon) or 2 (polyline) in a group fails at runtime (raise_error).
     - longitudeColumnName / latitudeColumnName (string): Required;
       adapter.quote applied; empty/whitespace → compiler error.
-    - groupColumnName (string, default ''): If non-empty, groups by this column;
-      else a constant grouping key of 1.
-    - sequenceColumnName (string, default ''): If non-empty, prepended into the
-      sort key so vertices order within each group.
+    - groupColumnName (string, default ''): Group by this column; else one group.
+    - sequenceColumnName (string, default ''): Replaces the sort key (above).
 
   Adapter Support:
-    - Default (Spark collect_list / sort_array / struct; concat_ws; element_at to close rings)
+    - Default (Spark collect_list / sort_array / struct; concat_ws; element_at)
 
   Depends on schema parameter:
     No
@@ -38,9 +41,7 @@
       WITH coords AS (
         SELECT
           <quoted route_id> AS grouping_column_name,
-          CONCAT(<quoted seq>, <quoted lon>, <quoted lat>) AS sequencing_column_name,
-          <quoted lon> AS lon,
-          <quoted lat> AS lat,
+          <quoted seq> AS sequencing_column_name,
           CONCAT(CAST(<quoted lon> AS STRING), ' ', CAST(<quoted lat> AS STRING)) AS coord
         FROM tracks
       ),
@@ -49,6 +50,7 @@
       SELECT
         grouping_column_name,
         CASE
+          WHEN size(array_distinct(v)) < 2 THEN raise_error(...)
           WHEN 'sequencepolyline' = 'sequencepolygon' THEN
             CONCAT('POLYGON((', concat_ws(', ', v), ', ', element_at(v, 1), '))')
           ELSE
@@ -56,7 +58,7 @@
         END AS geometry_wkt
       FROM verts
 
-    Quoting follows adapter.quote for lon/lat/group/sequence; compile in-project for exact SQL.
+    Quoting follows adapter.quote; compile in-project for exact SQL.
 #}
 {% macro PolyBuild(relation_name,
         buildMethod,
@@ -120,8 +122,6 @@
                 CONCAT({{ lon }}, {{ lat }})            AS sequencing_column_name,
             {%- endif %}
 
-            {{ lon }} AS lon,
-            {{ lat }} AS lat,
             CONCAT(CAST({{ lon }} AS STRING), ' ', CAST({{ lat }} AS STRING)) AS coord
         FROM {{ relation_list | join(', ') }}
 

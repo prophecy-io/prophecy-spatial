@@ -1,5 +1,5 @@
 import pytest
-from conftest import make_view, render_macro
+from macro_harness import make_view, render_macro
 
 
 def run(spark, src_cols, tgt_cols, units="kms", source_point="geom_src"):

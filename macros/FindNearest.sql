@@ -231,10 +231,10 @@
         MOD(
           DEGREES(
             ATAN2(
-              RADIANS(lon2 - lon1),
+              RADIANS(MOD(lon2 - lon1 + 540, 360) - 180),
               LN(
-                TAN(RADIANS(lat2) / 2 + PI() / 4)
-                / TAN(RADIANS(lat1) / 2 + PI() / 4)
+                TAN(RADIANS(GREATEST(LEAST(lat2, 89.999999), -89.999999)) / 2 + PI() / 4)
+                / TAN(RADIANS(GREATEST(LEAST(lat1, 89.999999), -89.999999)) / 2 + PI() / 4)
               )
             )
           ) + 360,

@@ -9,9 +9,9 @@
 
   Parameters:
     - relation_name (list): One-element list of table/relation identifiers (e.g.
-      ['pairs']); default__ uses that name with backticks in FROM.
+      ['pairs']); default__ inserts it into FROM as given.
     - schema (list): Input schema metadata as objects containing at least `name`.
-      default__ projects these names in the output SELECT.
+      default__ passes these columns through to the output SELECT.
     - sourceColumnNames (string): Single column name whose values are POINT WKT.
     - destinationColumnNames (string): Same for the destination point column.
     - sourceType / destinationType (string): Both must be 'point'; otherwise
@@ -23,11 +23,14 @@
     - outputDirectionDegrees (bool): Emit direction_degrees (0–360 bearing).
 
   Adapter Support:
-    - Default (backtick-quoted relation/columns; substring parsing of POINT WKT;
+    - Default (backtick-quoted columns; substring parsing of POINT WKT;
       haversine distance; optional bearing via ATAN2/LN)
 
   Depends on schema parameter:
-    No
+    Yes (its names are the pass-through columns)
+
+  Internal helper columns are prefixed __distance_ so they cannot clash with
+  input columns.
 
   Macro Call Examples:
     {{ prophecy_spatial.Distance(
@@ -62,9 +65,9 @@
       WITH _coords AS (
         SELECT
           `id`,`origin_pt`,`dest_pt`,
-          CAST(substring_index(substring_index(`origin_pt`, '(', -1), ' ', 1) AS DOUBLE) AS lon1,
+          CAST(substring_index(substring_index(`origin_pt`, '(', -1), ' ', 1) AS DOUBLE) AS __distance_lon1,
           ...
-        FROM `pairs`
+        FROM pairs
       )
       SELECT
         `id`,`origin_pt`,`dest_pt`,
@@ -150,6 +153,15 @@
 
     {%- set direction_col = 'cardinal_direction' -%}
     {%- set degrees_col   = 'direction_degrees'   -%}
+    {%- set distance_expr -%}
+      {{ radius }} * 2 * ASIN(
+        SQRT(
+          POWER(SIN(RADIANS((__distance_lat2 - __distance_lat1) / 2)), 2)
+          + COS(RADIANS(__distance_lat1)) * COS(RADIANS(__distance_lat2))
+          * POWER(SIN(RADIANS((__distance_lon2 - __distance_lon1) / 2)), 2)
+        )
+      ) AS {{ distance_col }}
+    {%- endset -%}
     {%- set needs_bearing = outputCardDirection or outputDirectionDegrees -%}
 
     WITH _coords AS (
@@ -157,20 +169,20 @@
         {{ cols_str }},
         CAST(
           substring_index(substring_index(`{{ sourceColumnNames | replace('`', '``') }}`, '(', -1), ' ', 1)
-        AS DOUBLE) AS lon1,
+        AS DOUBLE) AS __distance_lon1,
         CAST(
           substring_index(
             substring_index(substring_index(`{{ sourceColumnNames | replace('`', '``') }}`, '(', -1), ')', 1),
           ' ', -1)
-        AS DOUBLE) AS lat1,
+        AS DOUBLE) AS __distance_lat1,
         CAST(
           substring_index(substring_index(`{{ destinationColumnNames | replace('`', '``') }}`, '(', -1), ' ', 1)
-        AS DOUBLE) AS lon2,
+        AS DOUBLE) AS __distance_lon2,
         CAST(
           substring_index(
             substring_index(substring_index(`{{ destinationColumnNames | replace('`', '``') }}`, '(', -1), ')', 1),
           ' ', -1)
-        AS DOUBLE) AS lat2
+        AS DOUBLE) AS __distance_lat2
       FROM {{ relation_list | join(', ') }}
     )
 
@@ -181,41 +193,35 @@
         MOD(
           DEGREES(
             ATAN2(
-              RADIANS(lon2 - lon1),
+              RADIANS(__distance_lon2 - __distance_lon1),
               LN(
-                TAN(RADIANS(lat2)/2 + PI()/4)
-                / TAN(RADIANS(lat1)/2 + PI()/4)
+                TAN(RADIANS(__distance_lat2)/2 + PI()/4)
+                / TAN(RADIANS(__distance_lat1)/2 + PI()/4)
               )
             )
           ) + 360,
           360
-        ) AS bearing_deg
+        ) AS __distance_bearing
       FROM _coords
     )
 
     SELECT
       {{ cols_str }}
       {%- if outputDistance %},
-      {{ radius }} * 2 * ASIN(
-        SQRT(
-          POWER(SIN(RADIANS((lat2 - lat1) / 2)), 2)
-          + COS(RADIANS(lat1)) * COS(RADIANS(lat2))
-          * POWER(SIN(RADIANS((lon2 - lon1) / 2)), 2)
-        )
-      ) AS {{ distance_col }}{%- endif %}
+      {{ distance_expr }}{%- endif %}
       {%- if outputCardDirection %},
       CASE
-        WHEN bearing_deg < 22.5 OR bearing_deg >= 337.5 THEN 'N'
-        WHEN bearing_deg < 67.5 THEN 'NE'
-        WHEN bearing_deg < 112.5 THEN 'E'
-        WHEN bearing_deg < 157.5 THEN 'SE'
-        WHEN bearing_deg < 202.5 THEN 'S'
-        WHEN bearing_deg < 247.5 THEN 'SW'
-        WHEN bearing_deg < 292.5 THEN 'W'
+        WHEN __distance_bearing < 22.5 OR __distance_bearing >= 337.5 THEN 'N'
+        WHEN __distance_bearing < 67.5 THEN 'NE'
+        WHEN __distance_bearing < 112.5 THEN 'E'
+        WHEN __distance_bearing < 157.5 THEN 'SE'
+        WHEN __distance_bearing < 202.5 THEN 'S'
+        WHEN __distance_bearing < 247.5 THEN 'SW'
+        WHEN __distance_bearing < 292.5 THEN 'W'
         ELSE 'NW'
       END AS {{ direction_col }}{%- endif %}
       {%- if outputDirectionDegrees %},
-      bearing_deg AS {{ degrees_col }}{%- endif %}
+      __distance_bearing AS {{ degrees_col }}{%- endif %}
     FROM _with_bearing
 
     {%- else %}
@@ -223,13 +229,7 @@
       -- only distance requested
       SELECT
         {{ cols_str }},
-        {{ radius }} * 2 * ASIN(
-          SQRT(
-            POWER(SIN(RADIANS((lat2 - lat1) / 2)), 2)
-            + COS(RADIANS(lat1)) * COS(RADIANS(lat2))
-            * POWER(SIN(RADIANS((lon2 - lon1) / 2)), 2)
-          )
-        ) AS {{ distance_col }}
+        {{ distance_expr }}
       FROM _coords
 
     {%- endif %}

@@ -1,6 +1,5 @@
 import dataclasses
 import re
-from collections import defaultdict
 from prophecy.cb.sql.Component import *
 from prophecy.cb.sql.MacroBuilderBase import *
 from prophecy.cb.ui.uispec import *
@@ -218,7 +217,7 @@ class CreatePoint(MacroSpec):
     def loadProperties(self, properties: MacroProperties) -> PropertiesType:
         # load the component's state given default macro property representation
         parametersMap = self.convertToParameterMap(properties.parameters)
-        # Macro: CreatePoint(relation, matchFields)
+        # Macro: CreatePoint(relation, matchFields, schema)
         raw_rel = parametersMap.get("relation") or parametersMap.get("relation_name")
         if raw_rel is None or str(raw_rel).strip() == "":
             relation_name = []

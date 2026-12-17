@@ -9,6 +9,9 @@ macros:
       - name: "matchFields"
         type: "value"
         description: "{\"ProphecyType\": \"value\"}"
+      - name: "schema"
+        type: "value"
+        description: "{\"ProphecyType\": \"value\"}"
     macroType: "query"
   - name: "Distance"
     arguments:

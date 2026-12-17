@@ -1,10 +1,8 @@
 import dataclasses
 import json
-import os
 
 import re
 from dataclasses import dataclass, field
-from collections import defaultdict
 from prophecy.cb.sql.Component import *
 from prophecy.cb.sql.MacroBuilderBase import *
 from prophecy.cb.ui.uispec import *
@@ -73,8 +71,9 @@ class SpatialMatch(MacroSpec):
                                     variant="warning",
                                     _children=[
                                         Markdown(
-                                            "**This Gem uses Databricks Spatial SQL features currently in Private Preview.**\n\n"
-                                            "To enable these capabilities, please contact your Databricks representative. For more information, see the [Databricks Preview Feature Documentation](https://docs.databricks.com/en/admin/workspace-settings/manage-previews.html)."
+                                            "**This gem needs Databricks Runtime 17.1 or later, or Databricks SQL.** "
+                                            "Its spatial functions are not available on Classic SQL warehouses. "
+                                            "See the [Databricks spatial functions documentation](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-st-geospatial-functions)."
                                         )
                                     ]
                                 )       
@@ -92,12 +91,12 @@ class SpatialMatch(MacroSpec):
                                     .addElement(
                                     ColumnsLayout(gap="1rem", height="100%")
                                         .addColumn(
-                                            SchemaColumnsDropdown("Source (smaller geometry - e.g. points or lines)")
+                                            SchemaColumnsDropdown("Source geometry (e.g. points or lines)")
                                         .bindSchema("component.ports.inputs[0].schema")
                                         .bindProperty("source_column")
                                     )
                                         .addColumn(
-                                            SchemaColumnsDropdown("Target (larger shapes - e.g. polygons)")
+                                            SchemaColumnsDropdown("Target geometry (e.g. polygons)")
                                         .bindSchema("component.ports.inputs[1].schema")
                                         .bindProperty("target_column")
                                     )
@@ -145,7 +144,7 @@ class SpatialMatch(MacroSpec):
                                 variant="success",
                                 _children=[
                                     Markdown(
-                                        "This gem requires that the Source column and Destination column contain geometric values in Well-Known Text (WKT) format. To convert longitude and latitude coordinates into WKT format, use the [CreatePoint gem](https://docs.prophecy.io/analysts/create-point/) for points and the [PolyBuild gem](https://docs.prophecy.io/analysts/polybuild/) for polygons and lines.\n\n"
+                                        "This gem requires that the Source column and Target column contain geometric values in Well-Known Text (WKT) format. To convert longitude and latitude coordinates into WKT format, use the [CreatePoint gem](https://docs.prophecy.io/analysts/create-point/) for points and the [PolyBuild gem](https://docs.prophecy.io/analysts/polybuild/) for polygons and lines.\n\n"
                                         "Example: If your table has columns like `source_longitude`, `source_latitude`, `target_longitude`, and `target_latitude`, first use the CreatePoint Gem to generate `source_geopoint` and `target_geopoint` columns in WKT format."
                                     )
                                 ]
@@ -253,12 +252,4 @@ class SpatialMatch(MacroSpec):
         )
 
     def updateInputPortSlug(self, component: Component, context: SqlContext):
-        # Handle changes in the component's state and return the new state
-        relation_name = self.get_relation_names(component, context)
-
-        newProperties = dataclasses.replace(
-            component.properties,
-            relation_name=relation_name,
-            schemas=self.extract_schemas(component),
-        )
-        return component.bindProperties(newProperties)
+        return self.onChange(context, component, component)

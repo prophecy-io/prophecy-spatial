@@ -120,9 +120,16 @@ def test_given_input_not_connected_when_validated_then_connect_input_reported_on
     assert result == [("component.ports.inputs", CONNECT_INPUT)]
 
 
-def test_given_empty_relation_name_with_schema_when_validated_then_connect_input_reported_once():
-    result = validate(valid_props(relation_name=[""]))
-    assert result == [("component.ports.inputs", CONNECT_INPUT)]
+@pytest.mark.parametrize("relation_name", [[], [""]])
+def test_given_connected_input_before_relation_name_is_filled_when_validated_then_no_diagnostics(relation_name):
+    assert validate(valid_props(relation_name=relation_name)) == []
+
+
+@pytest.mark.parametrize("value", [float("inf"), float("nan")])
+def test_given_non_finite_resolution_when_validated_then_error_not_exception(value):
+    assert validate(valid_props(resolution=value)) == [
+        ("component.properties.resolution", "Resolution must be a whole number from 0 to 15.")
+    ]
 
 
 @pytest.mark.parametrize("blank", ["", "   "])

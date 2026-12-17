@@ -145,7 +145,7 @@ class HeatMap(MacroSpec):
 
     @staticmethod
     def _is_whole_number(value) -> bool:
-        return isinstance(value, (int, float)) and not isinstance(value, bool) and value == int(value)
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and float(value).is_integer()
 
     @staticmethod
     def _input_fields(component: Component):
@@ -188,8 +188,7 @@ class HeatMap(MacroSpec):
                            SeverityLevelEnum.Error))
 
         fields = self._input_fields(component)
-        relation_names = properties.relation_name or []
-        if fields is None or not relation_names or any(not (name or '').strip() for name in relation_names):
+        if fields is None:
             diagnostics.append(
                 Diagnostic("component.ports.inputs", "Please connect an input to this gem.",
                            SeverityLevelEnum.Error))

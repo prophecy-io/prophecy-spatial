@@ -78,7 +78,7 @@
         select
             *,
             {%- for fields in matchFields %}
-                CONCAT('POINT (', `{{ fields[0] }}`, ' ', `{{ fields[1] }}`, ')') as `{{ fields[2] }}`{% if not loop.last %},{% endif %}
+                CONCAT('POINT (', `{{ fields[0] | replace('`', '``') }}`, ' ', `{{ fields[1] | replace('`', '``') }}`, ')') as `{{ fields[2] | replace('`', '``') }}`{% if not loop.last %},{% endif %}
             {%- endfor %}
-        from `{{ relation }}`
+        from `{{ relation | replace('`', '``') }}`
 {%- endmacro -%}

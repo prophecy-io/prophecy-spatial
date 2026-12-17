@@ -8,16 +8,17 @@
   missing, compilation fails with a dbt compiler error.
 
   Parameters:
-    - relation_name (list of two strings): [source_table, target_table]; both
-      backtick-quoted in default__.
+    - relation_name (list of two strings): [source_table, target_table]; used
+      as backtick-quoted table names (FROM `src_pts`).
     - source_schema / target_schema (list): Input schema metadata objects
-      containing at least `name`; used to project and alias source/target fields.
+      containing at least `name` (only `name` is used); used to select the
+      source/target columns and prefix names present in both inputs.
     - sourceColumnName / destinationColumnName (string): WKT POINT columns on
       source and target; required (empty → compiler error).
     - sourceType / targetType (string): Must both be 'point' (else compiler error).
     - nearestPoints (int, required): ROW_NUMBER cutoff (rn <= nearestPoints).
     - maxDistance (numeric, required): Keep pairs with distance <= maxDistance;
-      use 0 to disable the upper bound (WHERE 1=1 on distance).
+      0 means no upper limit.
     - units (string, default 'kms'): Same distance column naming as Distance
       ('kms', 'mls', 'mtr', 'feet', else generic).
     - ignoreZeroDistance (bool, default false): When true, excludes distance = 0.
@@ -26,7 +27,13 @@
     - Default (backticks; UUID row id on source; haversine; ROW_NUMBER ordered by distance)
 
   Depends on schema parameter:
-    No
+    Yes (column names from source_schema / target_schema are selected and prefixed)
+
+  Output columns:
+    Source columns, then target columns (names present in both inputs get
+    `source_` / `target_` prefixes), rank_number, the distance column (name
+    depends on units), and cardinal_direction (N/NE/E/SE/S/SW/W/NW from a
+    constant-heading bearing).
 
   Macro Call Examples:
     {{ prophecy_spatial.FindNearest(
@@ -62,7 +69,7 @@
     Resolved query (default__, illustrative — multiple CTEs; ORDER BY tail):
       ...
       SELECT
-        ranked.`id` AS source_id, ranked.target_id,
+        ranked.source_id AS source_id, ranked.`geom_src`, ranked.target_id AS target_id, ranked.`geom_tgt`,
         rn AS rank_number,
         distanceKilometers,
         CASE ... END AS cardinal_direction

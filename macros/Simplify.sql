@@ -61,6 +61,8 @@
     {{ exceptions.raise_compiler_error("Simplify: Please select the geometry column.") }}
   {%- endif %}
 
+  {%- set geom = '`' ~ (geom_column_name | replace('`', '``')) ~ '`' -%}
+
   {%- if (unit | trim | upper) in ['KILOMETERS', 'KMS'] -%}
     {%- set tolerance_meters = tolerance * 1000 -%}
   {%- else -%}
@@ -68,12 +70,12 @@
   {%- endif -%}
 
   SELECT
-    {{geom_column_name}} as input,
+    {{ geom }} as input,
     ST_AsText(
       ST_Transform(
         ST_Simplify(
           ST_Transform(
-            ST_GeomFromText({{geom_column_name}}, 4326),
+            ST_GeomFromText({{ geom }}, 4326),
             3857
           ),
           {{tolerance_meters}}

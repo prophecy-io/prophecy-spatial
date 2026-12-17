@@ -1,9 +1,27 @@
+import ast
 import dataclasses
 import json
 
 import re
 from prophecy.cb.sql.MacroBuilderBase import *
 from prophecy.cb.ui.uispec import *
+
+def jinja_string(value: str) -> str:
+    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def read_string_argument(text: str) -> str:
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"":
+        return ast.literal_eval(text)
+    return text
+
+
+def read_number_argument(text: str):
+    try:
+        return int(text)
+    except ValueError:
+        return float(text)
+
 
 class Buffer(MacroSpec):
     name: str = "Buffer"
@@ -23,7 +41,7 @@ class Buffer(MacroSpec):
         # properties for the component with default values
         relation_name: List[str] = field(default_factory=list)
         schema: str = ''
-        distance: int = 1
+        distance: float = 1
         unit: str = "miles"
         geometryColumnName: str = ""
         
@@ -127,9 +145,9 @@ class Buffer(MacroSpec):
         arguments = [
             str(props.relation_name),   
             props.schema,
-            f"'{props.geometryColumnName}'",            
+            jinja_string(props.geometryColumnName),            
             str(props.distance),
-            f"'{props.unit}'"
+            jinja_string(props.unit)
         ]
 
         params = ",".join([param for param in arguments])
@@ -142,9 +160,9 @@ class Buffer(MacroSpec):
         return Buffer.BufferProperties(
             relation_name=json.loads(parametersMap.get('relation_name').replace("'", '"')),
             schema=parametersMap.get('schema'),
-            geometryColumnName=parametersMap.get('geometryColumnName').lstrip("'").rstrip("'"),
-            distance=int(parametersMap.get('distance')),
-            unit=str(parametersMap.get('unit')).lstrip("'").rstrip("'")
+            geometryColumnName=read_string_argument(parametersMap.get('geometryColumnName')),
+            distance=read_number_argument(parametersMap.get('distance')),
+            unit=read_string_argument(parametersMap.get('unit'))
         )
 
     def unloadProperties(self, properties: PropertiesType) -> MacroProperties:
@@ -155,7 +173,7 @@ class Buffer(MacroSpec):
             parameters=[
                 MacroParameter("relation_name", json.dumps(properties.relation_name)),
                 MacroParameter("schema", str(properties.schema)),
-                MacroParameter("destinationColumnNames", properties.geometryColumnName),
+                MacroParameter("geometryColumnName", properties.geometryColumnName),
                 MacroParameter("distance", str(properties.distance)),
                 MacroParameter("unit", properties.unit)
             ]

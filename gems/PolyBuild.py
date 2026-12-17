@@ -1,3 +1,4 @@
+import ast
 import re
 from dataclasses import dataclass, field
 import dataclasses
@@ -7,6 +8,16 @@ from collections import defaultdict
 from prophecy.cb.sql.Component import *
 from prophecy.cb.sql.MacroBuilderBase import *
 from prophecy.cb.ui.uispec import *
+
+
+def jinja_string(value: str) -> str:
+    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def read_string_argument(text: str) -> str:
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"":
+        return ast.literal_eval(text)
+    return text
 
 
 class PolyBuild(MacroSpec):
@@ -172,12 +183,12 @@ class PolyBuild(MacroSpec):
         resolved_macro_name = f"{self.projectName}.{self.name}"
 
         arguments = [
-            str(props.relation_name),
-            "'" + props.buildMethod + "'",
-            "'" + props.longitudeColumnName + "'",
-            "'" + props.latitudeColumnName + "'",
-            "'" + props.groupColumnName + "'",
-            "'" + props.sequenceColumnName + "'"
+            "[" + ", ".join(jinja_string(name) for name in props.relation_name) + "]",
+            jinja_string(props.buildMethod),
+            jinja_string(props.longitudeColumnName),
+            jinja_string(props.latitudeColumnName),
+            jinja_string(props.groupColumnName),
+            jinja_string(props.sequenceColumnName)
         ]
         params = ",".join([param for param in arguments])
         return f'{{{{ {resolved_macro_name}({params}) }}}}'
@@ -189,12 +200,12 @@ class PolyBuild(MacroSpec):
         # load the component's state given default macro property representation
         parametersMap = self.convertToParameterMap(properties.parameters)
         return PolyBuild.PolyBuildProperties(
-            relation_name=json.loads(parametersMap.get('relation_name').replace("'", '"')),
-            buildMethod=parametersMap.get('buildMethod').lstrip("'").rstrip("'"),
-            longitudeColumnName=parametersMap.get('longitudeColumnName').lstrip("'").rstrip("'"),
-            latitudeColumnName=parametersMap.get('latitudeColumnName').lstrip("'").rstrip("'"),
-            groupColumnName=parametersMap.get('groupColumnName').lstrip("'").rstrip("'"),
-            sequenceColumnName=parametersMap.get('sequenceColumnName').lstrip("'").rstrip("'"),
+            relation_name=ast.literal_eval(parametersMap.get('relation_name')),
+            buildMethod=read_string_argument(parametersMap.get('buildMethod') or ''),
+            longitudeColumnName=read_string_argument(parametersMap.get('longitudeColumnName') or ''),
+            latitudeColumnName=read_string_argument(parametersMap.get('latitudeColumnName') or ''),
+            groupColumnName=read_string_argument(parametersMap.get('groupColumnName') or ''),
+            sequenceColumnName=read_string_argument(parametersMap.get('sequenceColumnName') or ''),
         )
 
     def unloadProperties(self, properties: PropertiesType) -> MacroProperties:

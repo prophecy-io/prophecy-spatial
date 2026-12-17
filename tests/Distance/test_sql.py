@@ -67,8 +67,11 @@ def test_given_awkward_column_names_when_running_then_distance_is_computed(
 def test_given_input_column_named_like_a_helper_when_all_outputs_then_column_passes_through(spark, clashing):
     rows = run_distance(spark, ["src", "dst", clashing], [(LONDON, PARIS, 5.0)], "src", "dst")
 
+    assert list(rows[0].asDict()) == ["src", "dst", clashing, "distanceKilometers", "cardinal_direction", "direction_degrees"]
     assert rows[0][clashing] == 5.0
     assert rows[0]["distanceKilometers"] == pytest.approx(343.556, abs=1e-3)
+    assert rows[0]["cardinal_direction"] == "SE"
+    assert rows[0]["direction_degrees"] == pytest.approx(149.083, abs=1e-3)
 
 
 def test_given_input_column_named_lon1_when_only_distance_then_column_passes_through(spark):
@@ -76,5 +79,6 @@ def test_given_input_column_named_lon1_when_only_distance_then_column_passes_thr
         spark, ["src", "dst", "lon1"], [(LONDON, PARIS, 5.0)], "src", "dst", outputs=(True, False, False)
     )
 
+    assert list(rows[0].asDict()) == ["src", "dst", "lon1", "distanceKilometers"]
     assert rows[0]["lon1"] == 5.0
     assert rows[0]["distanceKilometers"] == pytest.approx(343.556, abs=1e-3)

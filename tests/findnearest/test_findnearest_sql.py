@@ -81,8 +81,8 @@ def test_given_unparseable_target_when_finding_nearest_then_it_is_skipped_withou
     assert target_ids(rows) == ["t_good"]
 
 
-@pytest.mark.parametrize("wkt", ["POINT ( 0 0.1 )", "point (0 0.1)"])
-def test_given_extra_spaces_or_lowercase_when_finding_nearest_then_point_is_parsed(spark, wkt):
+@pytest.mark.parametrize("wkt", ["POINT ( 0 0.1 )", "point (0 0.1)", "POINT (+0 +0.1)", "POINT (0. 0.1)", "POINT (0 1e-1)"])
+def test_given_valid_number_or_spacing_variants_when_finding_nearest_then_point_is_parsed(spark, wkt):
     rows = find_nearest(spark, [("a", "POINT (0 0)")], [("t", wkt)])
 
     assert target_ids(rows) == ["t"]

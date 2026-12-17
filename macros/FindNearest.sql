@@ -153,7 +153,7 @@
     {%- set distance_col = 'distance' -%}
   {%- endif -%}
 
-  {%- set number_regex = '(-?[0-9.]+(?:[eE][-+]?[0-9]+)?)' -%}
+  {%- set number_regex = '([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)' -%}
   {%- set point_regex = '\\\\(\\\\s*' ~ number_regex ~ '\\\\s+' ~ number_regex -%}
 
   {#— Build SELECT-list for source columns, aliasing conflicts —#}

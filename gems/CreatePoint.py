@@ -140,6 +140,9 @@ class CreatePoint(MacroSpec):
         numeric_types = {"int", "integer", "float", "double", "long", "decimal", "bigint", "smallint", "tinyint", "short", "byte"}
         type_lookup = {field["name"]: field["dataType"]["type"].lower().split("(")[0].strip() for field in self._input_fields(component)}
 
+        input_names = {name.lower() for name in type_lookup}
+        used_targets = {}
+
         for row, field in enumerate(component.properties.addFields, start=1):
             for label, column in (("longitude", field.longitudeColumnName), ("latitude", field.latitudeColumnName)):
                 if column == "":
@@ -151,9 +154,21 @@ class CreatePoint(MacroSpec):
                 else:
                     continue
                 diagnostics.append(Diagnostic("component.properties.addFields", message, SeverityLevelEnum.Error))
-            if field.targetColumnName.strip() == "":
-                diagnostics.append(
-                    Diagnostic("component.properties.addFields", f"Row {row}: Please provide a target column name", SeverityLevelEnum.Error))
+            target = field.targetColumnName
+            key = target.lower()
+            if target.strip() == "":
+                message = f"Row {row}: Please provide a target column name"
+            elif target != target.strip():
+                message = f"Row {row}: target column name '{target}' starts or ends with a space or tab. Remove them."
+            elif key in input_names:
+                message = f"Row {row}: target column name '{target}' already exists in the input. Choose a new name."
+            elif key in used_targets:
+                message = f"Row {row}: target column name '{target}' is already used by row {used_targets[key]}. Choose a new name."
+            else:
+                message = None
+                used_targets[key] = row
+            if message:
+                diagnostics.append(Diagnostic("component.properties.addFields", message, SeverityLevelEnum.Error))
 
         return diagnostics
 

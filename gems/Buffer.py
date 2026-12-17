@@ -43,6 +43,15 @@ class Buffer(MacroSpec):
                 relation_name.append(upstream_label)
         return relation_name
 
+    def _input_schema(self, component: Component) -> dict:
+        if not component.ports.inputs:
+            return {}
+        schema = component.ports.inputs[0].schema
+        return json.loads(schema) if isinstance(schema, str) else (schema or {})
+
+    def _input_fields(self, component: Component) -> list:
+        return self._input_schema(component).get("fields", [])
+
     def restrict_input_ports(self, component: Component) -> Component:
         if len(component.ports.inputs) <= self.maxNumOfInputPorts:
             return component
@@ -57,7 +66,7 @@ class Buffer(MacroSpec):
         return Dialog("Buffer").addElement(
             ColumnsLayout(gap="1rem", height="100%")
             .addColumn(
-                Ports(allowInputAddOrDelete=True),
+                Ports(allowInputAddOrDelete=False),
                 "content"
             )
             .addColumn(
@@ -90,13 +99,16 @@ class Buffer(MacroSpec):
         # Validate the component's state
         diagnostics = super().validate(context,component)
 
-        if len(component.properties.geometryColumnName) == 0:
+        if "fields" not in self._input_schema(component):
+            diagnostics.append(
+                Diagnostic("component.properties.geometryColumnName", "Connect an input to choose the geometry column.",
+                           SeverityLevelEnum.Error))
+        elif len(component.properties.geometryColumnName) == 0:
             diagnostics.append(
                 Diagnostic("component.properties.geometryColumnName", "Please select the geometry column",
                            SeverityLevelEnum.Error))
         else:
-            schema = (json.loads(component.ports.inputs[0].schema) if isinstance(component.ports.inputs[0].schema, str) else (component.ports.inputs[0].schema or {}))
-            field_names = [field["name"] for field in schema["fields"]]
+            field_names = [field["name"] for field in self._input_fields(component)]
             if component.properties.geometryColumnName not in field_names:
                 diagnostics.append(
                     Diagnostic("component.properties.geometryColumnName",
@@ -107,8 +119,7 @@ class Buffer(MacroSpec):
 
     def onChange(self, context: SqlContext, oldState: Component, newState: Component) -> Component:
         # Handle changes in the component's state and return the new state
-        schema = (json.loads(newState.ports.inputs[0].schema) if isinstance(newState.ports.inputs[0].schema, str) else (newState.ports.inputs[0].schema or {}))
-        fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in schema["fields"]]
+        fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in self._input_fields(newState)]
         newState = self.restrict_input_ports(newState)
         relation_name = self.get_relation_names(newState, context)
 
@@ -162,8 +173,7 @@ class Buffer(MacroSpec):
         )
 
     def updateInputPortSlug(self, component: Component, context: SqlContext):
-        schema = (json.loads(component.ports.inputs[0].schema) if isinstance(component.ports.inputs[0].schema, str) else (component.ports.inputs[0].schema or {}))
-        fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in schema["fields"]]
+        fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in self._input_fields(component)]
         relation_name = self.get_relation_names(component, context)
 
         newProperties = dataclasses.replace(

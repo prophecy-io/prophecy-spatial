@@ -67,8 +67,10 @@
 
   {%- if (unit | trim | upper) in ['KILOMETERS', 'KMS'] -%}
     {%- set distance_meters = distance * 1000 -%}
-  {%- else -%}
+  {%- elif (unit | trim | upper) == 'MILES' -%}
     {%- set distance_meters = distance * 1609.34 -%}
+  {%- else -%}
+    {{ exceptions.raise_compiler_error("Buffer: unknown unit '" ~ unit ~ "'. Use 'miles', 'kms' or 'kilometers'.") }}
   {%- endif -%}
 
   SELECT

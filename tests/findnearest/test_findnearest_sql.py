@@ -1,6 +1,6 @@
 import pytest
 
-from conftest import make_view, render_macro
+from macro_harness import make_view, render_macro
 
 
 def find_nearest(spark, source_rows, target_rows, nearest=1, max_distance=50,

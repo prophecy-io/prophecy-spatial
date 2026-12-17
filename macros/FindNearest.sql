@@ -153,50 +153,68 @@
     {%- set distance_col = 'distance' -%}
   {%- endif -%}
 
-  {#— Build SELECT-list for source columns, aliasing conflicts —#}
-  {%- set src_select_list = [] -%}
-  {%- set src_cols_no_alias = [] -%}
-  {%- for c in source_column_names %}
-    {%- do src_cols_no_alias.append('`' ~ c ~ '`') -%}
-    {%- if c in target_column_names %}
-      {%- do src_select_list.append('s.`' ~ c ~ '` AS source_' ~ c) -%}
-    {%- else %}
-      {%- do src_select_list.append('s.`' ~ c ~ '`') -%}
-    {%- endif %}
-  {%- endfor %}
-  {%- set src_cols_no_alias_str = src_cols_no_alias | join(', ') -%}
-  {%- set src_select_str = src_select_list | join(', ') -%}
+  {%- set reserved = ['s_rowid', 'src_point', 'dst_point', 'lon1', 'lat1', 'lon2', 'lat2', 'bearing_deg', distance_col | lower, 'rn', 'rank_number', 'cardinal_direction'] -%}
+  {%- set source_lower = source_column_names | map('lower') | list -%}
+  {%- set target_lower = target_column_names | map('lower') | list -%}
 
-  {#— Build SELECT-list for target columns, aliasing conflicts —#}
-  {%- set tgt_select_list = [] -%}
-  {%- set tgt_cols_no_alias = [] -%}
-  {%- for c in target_column_names %}
-    {%- do tgt_cols_no_alias.append('`' ~ c ~ '`') -%}
-    {%- if c in source_column_names %}
-      {%- do tgt_select_list.append('d.`' ~ c ~ '` AS target_' ~ c) -%}
+  {%- set src_out = [] -%}
+  {%- for c in source_column_names %}
+    {%- if c | lower in target_lower or c | lower in reserved %}
+      {%- do src_out.append('source_' ~ c) -%}
     {%- else %}
-      {%- do tgt_select_list.append('d.`' ~ c ~ '`') -%}
+      {%- do src_out.append(c) -%}
     {%- endif %}
   {%- endfor %}
-  {%- set tgt_cols_no_alias_str = tgt_cols_no_alias | join(', ') -%}
-  {%- set tgt_select_str = tgt_select_list | join(', ') -%}
+  {%- set tgt_out = [] -%}
+  {%- for c in target_column_names %}
+    {%- if c | lower in source_lower or c | lower in reserved %}
+      {%- do tgt_out.append('target_' ~ c) -%}
+    {%- else %}
+      {%- do tgt_out.append(c) -%}
+    {%- endif %}
+  {%- endfor %}
+
+  {%- set src_cols = [] -%}
+  {%- set src_refs = [] -%}
+  {%- set final_src = [] -%}
+  {%- for c in source_column_names %}
+    {%- set quoted_in = '`' ~ (c | replace('`', '``')) ~ '`' -%}
+    {%- set quoted_out = '`' ~ (src_out[loop.index0] | replace('`', '``')) ~ '`' -%}
+    {%- do src_cols.append(quoted_in ~ ' AS ' ~ quoted_out) -%}
+    {%- do src_refs.append('s.' ~ quoted_out) -%}
+    {%- do final_src.append('ranked.' ~ quoted_out) -%}
+  {%- endfor %}
+  {%- set tgt_cols = [] -%}
+  {%- set tgt_refs = [] -%}
+  {%- set final_tgt = [] -%}
+  {%- for c in target_column_names %}
+    {%- set quoted_in = '`' ~ (c | replace('`', '``')) ~ '`' -%}
+    {%- set quoted_out = '`' ~ (tgt_out[loop.index0] | replace('`', '``')) ~ '`' -%}
+    {%- do tgt_cols.append(quoted_in ~ ' AS ' ~ quoted_out) -%}
+    {%- do tgt_refs.append('d.' ~ quoted_out) -%}
+    {%- do final_tgt.append('ranked.' ~ quoted_out) -%}
+  {%- endfor %}
+  {%- set src_select_str = src_refs | join(', ') -%}
+  {%- set tgt_select_str = tgt_refs | join(', ') -%}
+  {%- set src_point_ref = src_refs[source_lower.index(sourceColumnName | lower)] if sourceColumnName | lower in source_lower else 's.`' ~ (sourceColumnName | replace('`', '``')) ~ '`' -%}
+  {%- set dst_point_ref = tgt_refs[target_lower.index(destinationColumnName | lower)] if destinationColumnName | lower in target_lower else 'd.`' ~ (destinationColumnName | replace('`', '``')) ~ '`' -%}
 
     WITH
     _src AS (
-      SELECT UUID() AS s_rowid, {{ src_cols_no_alias_str }}
-      FROM `{{ relation_name[0] }}`
+      SELECT UUID() AS s_rowid, {{ src_cols | join(', ') }}
+      FROM `{{ relation_name[0] | replace('`', '``') }}`
     ),
     _dst AS (
-      SELECT {{ tgt_cols_no_alias_str }}
-      FROM `{{ relation_name[1] }}`
+      SELECT {{ tgt_cols | join(', ') }}
+      FROM `{{ relation_name[1] | replace('`', '``') }}`
     ),
 
     cross_pts AS (
       SELECT
         s_rowid,
         {{ src_select_str }}{% if src_select_str and tgt_select_str %}, {% endif %}{{ tgt_select_str }},
-        s.`{{ sourceColumnName }}`   AS src_point,
-        d.`{{ destinationColumnName }}` AS dst_point
+        {{ src_point_ref }}   AS src_point,
+        {{ dst_point_ref }} AS dst_point
       FROM _src s
       CROSS JOIN _dst d
     ),
@@ -274,29 +292,7 @@
     )
 
     SELECT
-      {#— Final source columns (qualified) —#}
-      {%- set final_src_list = [] -%}
-      {%- for c in source_column_names %}
-        {%- if c in target_column_names %}
-          {%- do final_src_list.append('ranked.source_' ~ c ~ ' AS source_' ~ c) -%}
-        {%- else %}
-          {%- do final_src_list.append('ranked.`' ~ c ~ '`') -%}
-        {%- endif %}
-      {%- endfor %}
-      {%- set final_src_str = final_src_list | join(', ') -%}
-
-      {#— Final target columns (qualified) —#}
-      {%- set final_tgt_list = [] -%}
-      {%- for c in target_column_names %}
-        {%- if c in source_column_names %}
-          {%- do final_tgt_list.append('ranked.target_' ~ c ~ ' AS target_' ~ c) -%}
-        {%- else %}
-          {%- do final_tgt_list.append('ranked.`' ~ c ~ '`') -%}
-        {%- endif %}
-      {%- endfor %}
-      {%- set final_tgt_str = final_tgt_list | join(', ') -%}
-
-      {{ final_src_str }}{% if final_src_str and final_tgt_str %}, {% endif %}{{ final_tgt_str }},
+      {{ final_src | join(', ') }}{% if final_src and final_tgt %}, {% endif %}{{ final_tgt | join(', ') }},
       rn AS rank_number,
       {{ distance_col }},
       CASE

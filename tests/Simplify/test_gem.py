@@ -138,3 +138,37 @@ def test_written_column_reads_back_the_same_in_jinja_and_on_reopen(column):
     written = jinja_string(column)
     assert jinja2.Environment().from_string("{{ " + written + " }}").render() == column
     assert load(written).geom_column_name == column
+
+
+NOT_A_NUMBER = "Tolerance must be a number, for example 0.5."
+
+
+def tolerance_diagnostics(text):
+    component, context = build(Props(geom_column_name="geom_wkt", tolerance=text))
+    return [d.message for d in gem.validate(context, component) if d.path == "properties.tolerance"]
+
+
+@pytest.mark.parametrize("text", ["nan", "inf", "1e400", "abc"])
+def test_validate_rejects_tolerance_that_is_not_a_finite_number(text):
+    assert tolerance_diagnostics(text) == [NOT_A_NUMBER]
+
+
+@pytest.mark.parametrize("text", ["1", "0.5", ".5", "1.", "1e-3", " 2 "])
+def test_validate_accepts_tolerance_that_is_a_finite_number(text):
+    assert tolerance_diagnostics(text) == []
+
+
+@pytest.mark.parametrize(
+    "text, emitted",
+    [("1", 1), ("0.1", 0.1), ("1e-3", 1e-3), (" 2 ", 2), (".5", 0.5), ("1.", 1.0)],
+)
+def test_apply_emits_tolerance_as_a_literal_jinja_can_parse(text, emitted):
+    call = gem.apply(Props(relation_name=["src"], schema="[]", geom_column_name="g", tolerance=text))
+    argument = jinja2.Environment().parse(call).body[0].nodes[0].args[3]
+    assert argument.value == emitted
+    assert type(argument.value) is type(emitted)
+
+
+def test_apply_keeps_plain_tolerance_text_unchanged():
+    call = gem.apply(Props(relation_name=["src"], schema="[]", geom_column_name="g", tolerance="1e-3"))
+    assert ",'g',1e-3,'kms'" in call

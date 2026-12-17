@@ -63,10 +63,20 @@
 
   {%- set geom = '`' ~ (geom_column_name | replace('`', '``')) ~ '`' -%}
 
+  {%- set tolerance_value = tolerance | float(default=none) -%}
+  {%- if tolerance_value is none -%}
+    {{ exceptions.raise_compiler_error("Simplify: tolerance must be a number, got '" ~ tolerance ~ "'.") }}
+  {%- endif -%}
+
   {%- if (unit | trim | upper) in ['KILOMETERS', 'KMS'] -%}
-    {%- set tolerance_meters = tolerance * 1000 -%}
+    {%- set tolerance_meters = tolerance_value * 1000 -%}
   {%- else -%}
-    {%- set tolerance_meters = tolerance * 1609.34 -%}
+    {%- set tolerance_meters = tolerance_value * 1609.34 -%}
+  {%- endif -%}
+
+  {%- set tolerance_is_finite = tolerance_meters * 0 == 0 -%}
+  {%- if not tolerance_is_finite -%}
+    {{ exceptions.raise_compiler_error("Simplify: tolerance must be a finite number, got '" ~ tolerance ~ "'.") }}
   {%- endif -%}
 
   SELECT

@@ -127,3 +127,17 @@ def test_given_relation_name_in_any_supported_form_when_loaded_then_it_is_a_list
         relation_name=text, longitudeColumnName="'lon'", latitudeColumnName="'lat'", resolution="8", gridDistance="1"
     )
     assert props.relation_name == ["src"]
+
+
+@pytest.mark.parametrize("name", ["a\\nb", "a\\tb"])
+def test_given_backslash_before_a_letter_when_round_tripped_then_it_is_not_turned_into_a_control_character(name):
+    call = gem.apply(Props(relation_name=["src"], longitudeColumnName=name, latitudeColumnName="lat"))
+    source_text = call.split(",")[1]
+
+    reloaded = gem.loadProperties(macro_properties(
+        relation_name="['src']", longitudeColumnName=source_text, latitudeColumnName="'lat'",
+        resolution="8", gridDistance="1",
+    ))
+
+    assert reloaded.longitudeColumnName == name
+    assert longitude_seen_by_macro(call) == name

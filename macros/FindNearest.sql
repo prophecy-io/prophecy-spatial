@@ -135,6 +135,9 @@
     {{ exceptions.raise_compiler_error("FindNearest: 'maxDistance' must be supplied.") }}
   {%- endif %}
 
+  {%- set number_regex = '([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)' -%}
+  {%- set point_regex = '\\\\(\\\\s*' ~ number_regex ~ '\\\\s+' ~ number_regex -%}
+
   {#— Determine radius & distance column name —#}
   {%- if units == 'kms' -%}
     {%- set radius = 6371 -%}
@@ -152,9 +155,6 @@
     {%- set radius = 6371 -%}
     {%- set distance_col = 'distance' -%}
   {%- endif -%}
-
-  {%- set number_regex = '([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)' -%}
-  {%- set point_regex = '\\\\(\\\\s*' ~ number_regex ~ '\\\\s+' ~ number_regex -%}
 
   {#— Build SELECT-list for source columns, aliasing conflicts —#}
   {%- set src_select_list = [] -%}

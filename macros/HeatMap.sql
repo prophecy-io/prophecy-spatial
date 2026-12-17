@@ -11,8 +11,9 @@
     - relation_name (list): One-element list naming the source table (e.g.
       ['events']); default__ uses that name in FROM without backticks (pass a
       qualified identifier your engine accepts).
-    - longitudeColumnName / latitudeColumnName (string): Numeric lon/lat columns
-      passed to h3_longlatash3; if either trims to empty, compiler error.
+    - longitudeColumnName / latitudeColumnName (string): Numeric lon/lat column
+      names (not expressions), written as quoted identifiers and passed to
+      h3_longlatash3; if either trims to empty, compiler error.
     - resolution (int): H3 resolution index for h3_longlatash3.
     - gridDistance (int): k-ring radius for smoothing; 0 skips k-ring (single cell).
     - heatColumnName (optional string): Expression summed per point; if omitted
@@ -100,8 +101,8 @@
 WITH points_h3 AS (
     SELECT
         h3_longlatash3(
-            {{ longitudeColumnName }},
-            {{ latitudeColumnName }},
+            `{{ longitudeColumnName | replace('`', '``') }}`,
+            `{{ latitudeColumnName | replace('`', '``') }}`,
             {{ resolution }}
         )                            AS h3_cell,
         {{ heat_expr }}              AS point_heat

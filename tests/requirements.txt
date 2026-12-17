@@ -1,0 +1,4 @@
+pytest
+pyspark==3.5.3
+jinja2
+ComponentBuilderPython==1.8.86

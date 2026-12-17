@@ -91,11 +91,15 @@
 {%- endif %}
     {# ── validate buildMethod ──────────────────────────────────────────────── #}
     {% set method = buildMethod | lower %}
+    {% if method not in ['sequencepolygon', 'sequencepolyline'] %}
+        {{ exceptions.raise_compiler_error("PolyBuild: unknown build method '" ~ buildMethod ~ "'. Use 'SequencePolygon' or 'SequencePolyline'.") }}
+    {% endif %}
+    {% set method_name = 'SequencePolygon' if method == 'sequencepolygon' else 'SequencePolyline' %}
     {% set min_points = 3 if method == 'sequencepolygon' else 2 %}
     {# ── flag presence of group / sequence columns ─────────────────────────── #}
     {% set has_group = groupColumnName   | trim | length > 0 %}
     {% set has_seq   = sequenceColumnName | trim | length > 0 %}
-    {% set err_subject = "CONCAT('group ', CAST(grouping_column_name AS STRING))" if has_group else "'input'" %}
+    {% set err_subject = "CONCAT('group ', COALESCE(CAST(grouping_column_name AS STRING), 'NULL'))" if has_group else "'input'" %}
 
     {# ── pre-quote column names once ───────────────────────────────────────── #}
     {% set lon = adapter.quote(longitudeColumnName) %}
@@ -148,11 +152,14 @@
         {% endif %}
         CASE
             /* min distinct points: 3 for 'sequencepolygon', 2 for 'sequencepolyline' */
-            WHEN size(array_distinct(v)) < {{ min_points }} THEN raise_error(CONCAT('PolyBuild: ', {{ err_subject }}, ' has fewer than {{ min_points }} distinct points required for buildMethod {{ buildMethod }}.'))
+            WHEN size(array_distinct(v)) < {{ min_points }} THEN raise_error(CONCAT('PolyBuild: ', {{ err_subject }}, ' has fewer than {{ min_points }} distinct points required for buildMethod {{ method_name }}.'))
+            {% if method == 'sequencepolygon' %}
             /* 'sequencepolygon': repeat first vertex to close the ring */
-            WHEN '{{ method }}' = 'sequencepolygon' THEN CONCAT('POLYGON((', concat_ws(', ', v), ', ', element_at(v, 1), '))')
+            ELSE CONCAT('POLYGON((', concat_ws(', ', v), ', ', element_at(v, 1), '))')
+            {% else %}
             /* 'sequencepolyline' */
             ELSE CONCAT('LINESTRING(', concat_ws(', ', v), ')')
+            {% endif %}
         END AS geometry_wkt
     FROM verts
 {% endmacro %}

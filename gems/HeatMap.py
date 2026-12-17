@@ -1,3 +1,4 @@
+import ast
 import dataclasses
 import json
 import re
@@ -6,6 +7,30 @@ from dataclasses import dataclass, field
 from prophecy.cb.sql.Component import *
 from prophecy.cb.sql.MacroBuilderBase import *
 from prophecy.cb.ui.uispec import *
+
+
+def jinja_string(value: str) -> str:
+    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def string_argument(raw: str) -> str:
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "'\"":
+        return ast.literal_eval(raw)
+    return raw
+
+
+def relation_names_argument(raw) -> list:
+    for decode in (ast.literal_eval, json.loads):
+        try:
+            names = decode(raw or "")
+        except (ValueError, SyntaxError):
+            continue
+        if isinstance(names, str):
+            return [names]
+        if isinstance(names, list) and all(isinstance(name, str) for name in names):
+            return names
+        return []
+    return []
 
 
 class HeatMap(MacroSpec):
@@ -216,12 +241,12 @@ class HeatMap(MacroSpec):
 
         arguments = [
             str(props.relation_name),
-            "'" + props.longitudeColumnName + "'",
-            "'" + props.latitudeColumnName + "'",
+            jinja_string(props.longitudeColumnName),
+            jinja_string(props.latitudeColumnName),
             str(props.resolution),
             str(props.gridDistance),
-            "'" + props.heatColumnName + "'",
-            "'" + props.decayType + "'"
+            jinja_string(props.heatColumnName),
+            jinja_string(props.decayType)
         ]
         params = ",".join([param for param in arguments])
         return f'{{{{ {resolved_macro_name}({params}) }}}}'
@@ -233,11 +258,11 @@ class HeatMap(MacroSpec):
         # load the component's state given default macro property representation
         parametersMap = self.convertToParameterMap(properties.parameters)
         return HeatMap.HeatMapProperties(
-            relation_name=json.loads(parametersMap.get('relation_name').replace("'", '"')),
-            longitudeColumnName=parametersMap.get('longitudeColumnName').lstrip("'").rstrip("'"),
-            latitudeColumnName=parametersMap.get('latitudeColumnName').lstrip("'").rstrip("'"),
-            heatColumnName=parametersMap.get('heatColumnName').lstrip("'").rstrip("'"),
-            decayType=parametersMap.get('decayType').lstrip("'").rstrip("'"),
+            relation_name=relation_names_argument(parametersMap.get('relation_name')),
+            longitudeColumnName=string_argument(parametersMap.get('longitudeColumnName')),
+            latitudeColumnName=string_argument(parametersMap.get('latitudeColumnName')),
+            heatColumnName=string_argument(parametersMap.get('heatColumnName') or ""),
+            decayType=string_argument(parametersMap.get('decayType') or "constant"),
             resolution=int(parametersMap.get("resolution")),
             gridDistance=int(parametersMap.get("gridDistance")),
         )

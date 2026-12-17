@@ -1,3 +1,4 @@
+import ast
 import re
 from dataclasses import dataclass, field
 import dataclasses
@@ -7,6 +8,31 @@ from collections import defaultdict
 from prophecy.cb.sql.Component import *
 from prophecy.cb.sql.MacroBuilderBase import *
 from prophecy.cb.ui.uispec import *
+
+
+def _encode(value) -> str:
+    return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def _decode(text, default=""):
+    text = (text or "").strip()
+    if not text:
+        return default
+    if text[0] in "'\"" and text[-1] == text[0] and len(text) > 1:
+        return ast.literal_eval(text)
+    return text
+
+
+def _decode_list(text):
+    text = text or "[]"
+    try:
+        return json.loads(text)
+    except ValueError:
+        return ast.literal_eval(text)
+
+
+def _number(value) -> str:
+    return str(int(value)) if float(value) == int(value) else str(value)
 
 
 class FindNearest(MacroSpec):
@@ -32,7 +58,7 @@ class FindNearest(MacroSpec):
         sourceType: str = "point"
         targetType: str = "point"
         nearestPoints: int = 1
-        maxDistance: int = 20
+        maxDistance: float = 20
         units: str = "kms"
         ignoreZeroDistance: bool = False
 
@@ -212,16 +238,16 @@ class FindNearest(MacroSpec):
         # generate the actual macro call given the component's state
         resolved_macro_name = f"{self.projectName}.{self.name}"
         arguments = [
-            str(props.relation_name),
+            "[" + ", ".join(_encode(name) for name in props.relation_name) + "]",
             props.source_schema,
             props.target_schema,
-            "'" + props.sourceColumnName + "'",
-            "'" + props.destinationColumnName + "'",
-            "'" + str(props.sourceType) + "'",
-            "'" + str(props.targetType) + "'",
+            _encode(props.sourceColumnName),
+            _encode(props.destinationColumnName),
+            _encode(props.sourceType),
+            _encode(props.targetType),
             str(props.nearestPoints),
-            str(props.maxDistance),
-            "'" + str(props.units) + "'",
+            _number(props.maxDistance),
+            _encode(props.units),
             str(props.ignoreZeroDistance).lower()
         ]
         params = ",".join([param for param in arguments])
@@ -233,18 +259,19 @@ class FindNearest(MacroSpec):
     def loadProperties(self, properties: MacroProperties) -> PropertiesType:
         # load the component's state given default macro property representation
         parametersMap = self.convertToParameterMap(properties.parameters)
+        defaults = FindNearest.FindNearestProperties()
         return FindNearest.FindNearestProperties(
-            relation_name=json.loads(parametersMap.get('relation_name').replace("'", '"')),
-            source_schema=parametersMap.get('source_schema').lstrip("'").rstrip("'"),
-            target_schema=parametersMap.get('target_schema').lstrip("'").rstrip("'"),
-            sourceColumnName=parametersMap.get('sourceColumnName').lstrip("'").rstrip("'"),
-            destinationColumnName=parametersMap.get('destinationColumnName').lstrip("'").rstrip("'"),
-            sourceType=parametersMap.get('sourceType').lstrip("'").rstrip("'"),
-            targetType=parametersMap.get('targetType').lstrip("'").rstrip("'"),
-            nearestPoints=int(parametersMap.get("nearestPoints")),
-            maxDistance=int(parametersMap.get("maxDistance")),
-            units=parametersMap.get('units').lstrip("'").rstrip("'"),
-            ignoreZeroDistance=parametersMap.get("ignoreZeroDistance").lower() == "true",
+            relation_name=_decode_list(parametersMap.get('relation_name')),
+            source_schema=parametersMap.get('source_schema') or defaults.source_schema,
+            target_schema=parametersMap.get('target_schema') or defaults.target_schema,
+            sourceColumnName=_decode(parametersMap.get('sourceColumnName'), defaults.sourceColumnName),
+            destinationColumnName=_decode(parametersMap.get('destinationColumnName'), defaults.destinationColumnName),
+            sourceType=_decode(parametersMap.get('sourceType'), defaults.sourceType),
+            targetType=_decode(parametersMap.get('targetType'), defaults.targetType),
+            nearestPoints=int(_decode(parametersMap.get("nearestPoints"), defaults.nearestPoints)),
+            maxDistance=float(_decode(parametersMap.get("maxDistance"), defaults.maxDistance)),
+            units=_decode(parametersMap.get('units'), defaults.units),
+            ignoreZeroDistance=_decode(parametersMap.get("ignoreZeroDistance"), "false").lower() == "true",
         )
 
     def unloadProperties(self, properties: PropertiesType) -> MacroProperties:
@@ -261,7 +288,7 @@ class FindNearest(MacroSpec):
                 MacroParameter("sourceType", str(properties.sourceType)),
                 MacroParameter("targetType", str(properties.targetType)),
                 MacroParameter("nearestPoints", str(properties.nearestPoints)),
-                MacroParameter("maxDistance", str(properties.maxDistance)),
+                MacroParameter("maxDistance", _number(properties.maxDistance)),
                 MacroParameter("units", str(properties.units)),
                 MacroParameter("ignoreZeroDistance", str(properties.ignoreZeroDistance).lower()),
             ],

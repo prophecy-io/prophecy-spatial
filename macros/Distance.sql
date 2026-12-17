@@ -193,10 +193,12 @@
         MOD(
           DEGREES(
             ATAN2(
-              RADIANS(__distance_lon2 - __distance_lon1),
+              RADIANS(MOD(__distance_lon2 - __distance_lon1 + 540, 360) - 180),
               LN(
-                TAN(RADIANS(__distance_lat2)/2 + PI()/4)
-                / TAN(RADIANS(__distance_lat1)/2 + PI()/4)
+                try_divide(
+                  TAN(RADIANS(__distance_lat2)/2 + PI()/4),
+                  TAN(RADIANS(__distance_lat1)/2 + PI()/4)
+                )
               )
             )
           ) + 360,
@@ -218,7 +220,7 @@
         WHEN __distance_bearing < 202.5 THEN 'S'
         WHEN __distance_bearing < 247.5 THEN 'SW'
         WHEN __distance_bearing < 292.5 THEN 'W'
-        ELSE 'NW'
+        WHEN __distance_bearing < 337.5 THEN 'NW'
       END AS {{ direction_col }}{%- endif %}
       {%- if outputDirectionDegrees %},
       __distance_bearing AS {{ degrees_col }}{%- endif %}

@@ -42,3 +42,9 @@ def test_given_already_quoted_column_when_buffered_then_wkt_is_returned(spark):
 def test_given_blank_column_when_rendered_then_compiler_error_is_raised():
     with pytest.raises(RuntimeError, match="Buffer: Please select the geometry column."):
         render_macro("Buffer", "Buffer", ["roads"], [], "  ", 1, "kms")
+
+
+def test_given_already_quoted_column_with_escaped_backtick_when_buffered_then_wkt_is_returned(spark):
+    result = run_buffer(spark, "`a``b` string", [(WKT,)], "`a``b`")
+
+    assert [tuple(row) for row in result.collect()] == [(WKT, WKT)]

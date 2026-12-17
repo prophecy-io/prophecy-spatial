@@ -197,6 +197,21 @@ class SpatialMatch(MacroSpec):
                     Diagnostic(path, f"{side.capitalize()} column '{column}' is not in the {side} input. Choose another column.",
                                SeverityLevelEnum.Error))
 
+        source_names = port_column_names(inputs[0]) if len(inputs) > 0 else []
+        target_names = port_column_names(inputs[1]) if len(inputs) > 1 else []
+        renamed_targets = {f"target_{name}".lower() for name in target_names}
+        clashes = [name for name in source_names if name.lower() in renamed_targets]
+        if clashes and len(relation_names) > 1 and all(relation_names[:2]):
+            clash_list = ", ".join(f"'{name}'" for name in clashes)
+            diagnostics.append(
+                Diagnostic(
+                    "component.properties.target_column",
+                    f"Target columns are renamed to target_<name>, so these output columns would appear twice: "
+                    f"{clash_list}. Rename them in the source input before this gem.",
+                    SeverityLevelEnum.Error,
+                )
+            )
+
         match_type = component.properties.match_type
         if len(match_type) == 0:
             diagnostics.append(

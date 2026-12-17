@@ -109,3 +109,15 @@ def test_given_quoted_arguments_when_finding_nearest_then_same_rows_as_typed_arg
 
     assert target_ids(quoted_rows) == target_ids(typed_rows)
     assert len(typed_rows) > 0
+
+
+@pytest.mark.parametrize("escaped_string_literals", ["false", "true"])
+def test_given_either_string_literal_mode_when_finding_nearest_then_points_are_parsed(spark, escaped_string_literals):
+    spark.conf.set("spark.sql.parser.escapedStringLiterals", escaped_string_literals)
+    try:
+        rows = find_nearest(spark, [("a", "POINT (0 0)")], [("t", "POINT (0\t0.1)")])
+    finally:
+        spark.conf.unset("spark.sql.parser.escapedStringLiterals")
+
+    assert target_ids(rows) == ["t"]
+    assert rows[0]["distanceKilometers"] == pytest.approx(11.12, abs=0.01)

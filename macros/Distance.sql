@@ -112,7 +112,7 @@
   {% set relation_list = relation_name if relation_name is iterable and relation_name is not string else [relation_name] %}
   {% set cols_str -%}
     {%- for field in schema -%}
-      `{{ field["name"] }}`{{ "," if not loop.last }}
+      `{{ field["name"] | replace('`', '``') }}`{{ "," if not loop.last }}
     {%- endfor -%}
   {%- endset %}
 
@@ -156,19 +156,19 @@
       SELECT
         {{ cols_str }},
         CAST(
-          substring_index(substring_index(`{{ sourceColumnNames }}`, '(', -1), ' ', 1)
+          substring_index(substring_index(`{{ sourceColumnNames | replace('`', '``') }}`, '(', -1), ' ', 1)
         AS DOUBLE) AS lon1,
         CAST(
           substring_index(
-            substring_index(substring_index(`{{ sourceColumnNames }}`, '(', -1), ')', 1),
+            substring_index(substring_index(`{{ sourceColumnNames | replace('`', '``') }}`, '(', -1), ')', 1),
           ' ', -1)
         AS DOUBLE) AS lat1,
         CAST(
-          substring_index(substring_index(`{{ destinationColumnNames }}`, '(', -1), ' ', 1)
+          substring_index(substring_index(`{{ destinationColumnNames | replace('`', '``') }}`, '(', -1), ' ', 1)
         AS DOUBLE) AS lon2,
         CAST(
           substring_index(
-            substring_index(substring_index(`{{ destinationColumnNames }}`, '(', -1), ')', 1),
+            substring_index(substring_index(`{{ destinationColumnNames | replace('`', '``') }}`, '(', -1), ')', 1),
           ' ', -1)
         AS DOUBLE) AS lat2
       FROM {{ relation_list | join(', ') }}

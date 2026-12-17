@@ -1,9 +1,9 @@
+import ast
 import re
 from dataclasses import dataclass, field
 import dataclasses
 import json
 
-from collections import defaultdict
 from prophecy.cb.sql.Component import *
 from prophecy.cb.sql.MacroBuilderBase import *
 from prophecy.cb.ui.uispec import *
@@ -50,13 +50,15 @@ class Distance(MacroSpec):
                 relation_name.append(upstream_label)
         return relation_name
 
-    def dialog(self) -> Dialog:
-        horizontalDivider = HorizontalDivider()
-        renameMethod = SelectBox("") \
-            .addOption("Edit prefix/suffix", "editPrefixSuffix") \
-            .addOption("Advanced rename", "advancedRename") \
-            .bindProperty("renameMethod")
+    def _input_fields(self, component: Component) -> list:
+        if not component.ports.inputs:
+            return []
+        schema = component.ports.inputs[0].schema
+        if isinstance(schema, str):
+            schema = json.loads(schema) if schema else {}
+        return (schema or {}).get("fields") or []
 
+    def dialog(self) -> Dialog:
         dialog = Dialog("Distance") \
             .addElement(
             ColumnsLayout(gap="1rem", height="100%")
@@ -143,57 +145,73 @@ class Distance(MacroSpec):
         # Validate the component's state
         diagnostics = super(Distance, self).validate(context, component)
 
-        if len(component.properties.sourceColumnNames) == 0:
+        field_names = [field["name"].lower() for field in self._input_fields(component)]
+
+        if not field_names:
             diagnostics.append(
-                Diagnostic("component.properties.sourceColumnNames", f"Please select a source column",
+                Diagnostic("component.properties.sourceColumnNames",
+                           "Connect an input to choose the source and destination columns.",
                            SeverityLevelEnum.Error)
             )
 
-        if len(component.properties.destinationColumnNames) == 0:
+        selected_columns = [
+            ("source", "sourceColumnNames", component.properties.sourceColumnNames),
+            ("destination", "destinationColumnNames", component.properties.destinationColumnNames),
+        ]
+        for label, property_name, value in (selected_columns if field_names else []):
+            column = value.strip()
+            path = f"component.properties.{property_name}"
+            if column == "":
+                diagnostics.append(
+                    Diagnostic(path, f"Please select a {label} column.", SeverityLevelEnum.Error))
+            elif column.lower() not in field_names:
+                diagnostics.append(
+                    Diagnostic(path,
+                               f"{label.capitalize()} column '{column}' is not in the input. Choose another column.",
+                               SeverityLevelEnum.Error))
+
+        if not (component.properties.outputDistance or component.properties.outputCardDirection
+                or component.properties.outputDirectionDegrees):
             diagnostics.append(
-                Diagnostic("component.properties.destinationColumnNames", f"Please select a destination column",
+                Diagnostic("component.properties.outputDistance", "Please select at least one output column option",
                            SeverityLevelEnum.Error)
             )
 
-        schema = (json.loads(component.ports.inputs[0].schema) if isinstance(component.ports.inputs[0].schema, str) else (component.ports.inputs[0].schema or {}))
-        field_names = [field["name"] for field in schema["fields"]]
-
-        if len(component.properties.sourceColumnNames) > 0:
-            if component.properties.sourceColumnNames not in field_names:
+        distance_names = {"kms": "distanceKilometers", "mls": "distanceMiles", "mtr": "distanceMeters",
+                          "feet": "distanceFeet"}
+        selected_outputs = [
+            (component.properties.outputDistance, "outputDistance",
+             distance_names.get(component.properties.units, "distance")),
+            (component.properties.outputCardDirection, "outputCardDirection", "cardinal_direction"),
+            (component.properties.outputDirectionDegrees, "outputDirectionDegrees", "direction_degrees"),
+        ]
+        for is_selected, property_name, output_name in selected_outputs:
+            if is_selected and output_name.lower() in field_names:
                 diagnostics.append(
-                    Diagnostic("component.properties.sourceColumnNames",
-                               f"Selected recordId column {component.properties.sourceColumnNames} is not present in input schema.",
-                               SeverityLevelEnum.Error))
-
-        if len(component.properties.destinationColumnNames) > 0:
-            if component.properties.destinationColumnNames not in field_names:
-                diagnostics.append(
-                    Diagnostic("component.properties.destinationColumnNames",
-                               f"Selected recordId column {component.properties.destinationColumnNames} is not present in input schema.",
-                               SeverityLevelEnum.Error))
-
-        if not component.properties.outputDistance:
-            if not component.properties.outputCardDirection:
-                if not component.properties.outputDirectionDegrees:
-                    diagnostics.append(
-                        Diagnostic("properties.outputDistance", f"Please select at least one output column option",
-                                   SeverityLevelEnum.Error)
-                    )
+                    Diagnostic(f"component.properties.{property_name}",
+                               f"The input already has a column named '{output_name}'. Rename it or the output will clash.",
+                               SeverityLevelEnum.Warning))
 
         return diagnostics
 
     def onChange(self, context: SqlContext, oldState: Component, newState: Component) -> Component:
         # Handle changes in the component's state and return the new state
-        schema = (json.loads(newState.ports.inputs[0].schema) if isinstance(newState.ports.inputs[0].schema, str) else (newState.ports.inputs[0].schema or {}))
-        fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in schema["fields"]]
-        relation_name = self.get_relation_names(newState, context)
+        return self._refresh_schema_and_relations(newState, context)
 
-        newProperties = dataclasses.replace(
-            newState.properties,
-            schema=json.dumps(fields_array),
-            relation_name=relation_name
-        )
-        return newState.bindProperties(newProperties)
+    def _quote(self, value: str) -> str:
+        return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+    def _unquote(self, value) -> str:
+        if value is None:
+            return ""
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            try:
+                decoded = ast.literal_eval(value)
+                if isinstance(decoded, str):
+                    return decoded
+            except (ValueError, SyntaxError):
+                pass
+        return value
 
     def apply(self, props: DistanceProperties) -> str:
         # generate the actual macro call given the component's state
@@ -201,12 +219,12 @@ class Distance(MacroSpec):
         arguments = [
             str(props.relation_name),
             props.schema,
-            f"'{props.sourceColumnNames}'",
-            f"'{props.destinationColumnNames}'",
-            f"'{props.sourceType}'",
-            f"'{props.destinationType}'",
+            self._quote(props.sourceColumnNames),
+            self._quote(props.destinationColumnNames),
+            self._quote(props.sourceType),
+            self._quote(props.destinationType),
             str(props.outputDistance).lower(),
-            f"'{props.units}'",
+            self._quote(props.units),
             str(props.outputCardDirection).lower(),
             str(props.outputDirectionDegrees).lower()
         ]
@@ -219,17 +237,34 @@ class Distance(MacroSpec):
     def loadProperties(self, properties: MacroProperties) -> PropertiesType:
         # load the component's state given default macro property representation
         parametersMap = self.convertToParameterMap(properties.parameters)
+        defaults = Distance.DistanceProperties()
+
+        def text(name, default):
+            value = parametersMap.get(name)
+            return default if value is None else self._unquote(value)
+
+        def flag(name, default):
+            value = parametersMap.get(name)
+            return default if value is None else value.lower() == "true"
+
+        try:
+            relation_name = ast.literal_eval(parametersMap.get('relation_name'))
+        except (ValueError, SyntaxError, TypeError):
+            relation_name = defaults.relation_name
+        if not isinstance(relation_name, (list, tuple)):
+            relation_name = defaults.relation_name
+
         return Distance.DistanceProperties(
-            relation_name=json.loads(parametersMap.get('relation_name').replace("'", '"')),
-            schema=parametersMap.get('schema'),
-            sourceColumnNames=parametersMap.get('sourceColumnNames').lstrip("'").rstrip("'"),
-            destinationColumnNames=parametersMap.get('destinationColumnNames').lstrip("'").rstrip("'"),
-            sourceType=parametersMap.get('sourceType').lstrip("'").rstrip("'"),
-            destinationType=parametersMap.get('destinationType').lstrip("'").rstrip("'"),
-            outputDistance=parametersMap.get("outputDistance").lower() == "true",
-            units=parametersMap.get('units').lstrip("'").rstrip("'"),
-            outputCardDirection=parametersMap.get("outputCardDirection").lower() == "true",
-            outputDirectionDegrees=parametersMap.get("outputDirectionDegrees").lower() == "true",
+            relation_name=list(relation_name),
+            schema=parametersMap.get("schema", defaults.schema),
+            sourceColumnNames=text('sourceColumnNames', defaults.sourceColumnNames),
+            destinationColumnNames=text('destinationColumnNames', defaults.destinationColumnNames),
+            sourceType=text('sourceType', defaults.sourceType),
+            destinationType=text('destinationType', defaults.destinationType),
+            outputDistance=flag("outputDistance", defaults.outputDistance),
+            units=text('units', defaults.units),
+            outputCardDirection=flag("outputCardDirection", defaults.outputCardDirection),
+            outputDirectionDegrees=flag("outputDirectionDegrees", defaults.outputDirectionDegrees),
         )
 
     def unloadProperties(self, properties: PropertiesType) -> MacroProperties:
@@ -253,13 +288,14 @@ class Distance(MacroSpec):
 
     def updateInputPortSlug(self, component: Component, context: SqlContext):
         # Handle changes in the component's state and return the new state
-        schema = (json.loads(component.ports.inputs[0].schema) if isinstance(component.ports.inputs[0].schema, str) else (component.ports.inputs[0].schema or {}))
-        fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]} for field in schema["fields"]]
-        relation_name = self.get_relation_names(component, context)
+        return self._refresh_schema_and_relations(component, context)
 
+    def _refresh_schema_and_relations(self, component: Component, context: SqlContext) -> Component:
+        fields_array = [{"name": field["name"], "dataType": field["dataType"]["type"]}
+                        for field in self._input_fields(component)]
         newProperties = dataclasses.replace(
             component.properties,
             schema=json.dumps(fields_array),
-            relation_name=relation_name
+            relation_name=self.get_relation_names(component, context)
         )
         return component.bindProperties(newProperties)

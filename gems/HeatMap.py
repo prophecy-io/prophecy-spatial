@@ -132,7 +132,7 @@ class HeatMap(MacroSpec):
                                 "\n"
                                 "- **Resolution**: H3 resolution controls how big each hexagon is — lower resolutions mean bigger hexes (like countries), higher resolutions mean smaller hexes (like street, buildings etc)"
                                 "\n"
-                                "- **Grid Distance**: Defines the number of hexagon steps away from the center to generate surronding hexagons"
+                                "- **Grid Distance**: Defines the number of hexagon steps away from the center to generate surrounding hexagons"
                                 "\n"
                                 "- **Decay Function**: Determines how heat fades with distance: constant applies equal weight to all neighbors, linear reduces weight linearly with distance, and exponential halves the weight with each step away"
                             )
@@ -143,60 +143,94 @@ class HeatMap(MacroSpec):
         )
         return dialog
 
+    @staticmethod
+    def _is_whole_number(value) -> bool:
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and value == int(value)
+
+    @staticmethod
+    def _input_fields(component: Component):
+        if not component.ports.inputs:
+            return None
+        schema = component.ports.inputs[0].schema
+        if isinstance(schema, str):
+            schema = json.loads(schema)
+        if not schema or "fields" not in schema:
+            return None
+        return schema["fields"]
+
     def validate(self, context: SqlContext, component: Component) -> List[Diagnostic]:
         # Validate the component's state
         diagnostics = super(HeatMap, self).validate(context, component)
 
-        if component.properties.longitudeColumnName is None or component.properties.longitudeColumnName == '':
+        properties = component.properties
+        longitude = properties.longitudeColumnName or ''
+        latitude = properties.latitudeColumnName or ''
+        heat = properties.heatColumnName or ''
+
+        if longitude.strip() == '':
             diagnostics.append(
                 Diagnostic("component.properties.longitudeColumnName", "Please select the longitude column",
                            SeverityLevelEnum.Error))
 
-        if component.properties.latitudeColumnName is None or component.properties.latitudeColumnName == '':
+        if latitude.strip() == '':
             diagnostics.append(
                 Diagnostic("component.properties.latitudeColumnName", "Please select the latitude column",
                            SeverityLevelEnum.Error))
 
-        schema = (json.loads(component.ports.inputs[0].schema) if isinstance(component.ports.inputs[0].schema, str) else (component.ports.inputs[0].schema or {}))
-        field_names = [field["name"] for field in schema["fields"]]
-        if component.properties.longitudeColumnName != '' and component.properties.longitudeColumnName not in field_names:
+        if not self._is_whole_number(properties.resolution) or not 0 <= properties.resolution <= 15:
+            diagnostics.append(
+                Diagnostic("component.properties.resolution", "Resolution must be a whole number from 0 to 15.",
+                           SeverityLevelEnum.Error))
+
+        if not self._is_whole_number(properties.gridDistance) or properties.gridDistance < 0:
+            diagnostics.append(
+                Diagnostic("component.properties.gridDistance", "Grid distance must be a whole number, 0 or more.",
+                           SeverityLevelEnum.Error))
+
+        fields = self._input_fields(component)
+        relation_names = properties.relation_name or []
+        if fields is None or not relation_names or any(not (name or '').strip() for name in relation_names):
+            diagnostics.append(
+                Diagnostic("component.ports.inputs", "Please connect an input to this gem.",
+                           SeverityLevelEnum.Error))
+            return diagnostics
+
+        field_names = [field["name"] for field in fields]
+        if longitude.strip() != '' and longitude not in field_names:
             diagnostics.append(
                 Diagnostic("component.properties.longitudeColumnName",
-                           f"Selected longitude column {component.properties.longitudeColumnName} is not present in input schema.",
+                           f"Selected longitude column {longitude} is not present in input schema.",
                            SeverityLevelEnum.Error)
             )
 
-        if component.properties.latitudeColumnName != '' and component.properties.latitudeColumnName not in field_names:
+        if latitude.strip() != '' and latitude not in field_names:
             diagnostics.append(
                 Diagnostic("component.properties.latitudeColumnName",
-                           f"Selected latitude column {component.properties.latitudeColumnName} is not present in input schema.",
+                           f"Selected latitude column {latitude} is not present in input schema.",
                            SeverityLevelEnum.Error)
             )
 
-        if component.properties.heatColumnName != '' and component.properties.heatColumnName not in field_names:
-            diagnostics.append(
-                Diagnostic("component.properties.heatColumnName",
-                           f"Selected latitude column {component.properties.heatColumnName} is not present in input schema.",
-                           SeverityLevelEnum.Error)
-            )
-
-        # ── Numeric‐type check for heatColumnName ────────────────────────────
-        if component.properties.heatColumnName != '':
-            fields_dict = {field["name"]: field["dataType"]["type"] for field in schema["fields"]}
-            dtype = fields_dict.get(component.properties.heatColumnName).lower()
-            numeric_types = {
-                "tinyint", "smallint", "int", "integer",
-                "bigint", "float", "double", "decimal", "numeric"
-            }
-
-            if dtype not in numeric_types:
+        if heat.strip() != '':
+            if heat not in field_names:
                 diagnostics.append(
-                    Diagnostic(
-                        "component.properties.heatColumnName",
-                        f"Selected heat column is of type '{dtype}', which is not numeric.",
-                        SeverityLevelEnum.Error
-                    )
+                    Diagnostic("component.properties.heatColumnName",
+                               f"Selected heat column {heat} is not present in input schema.",
+                               SeverityLevelEnum.Error)
                 )
+            else:
+                dtype = next(field for field in fields if field["name"] == heat)["dataType"]["type"].lower()
+                numeric_types = {
+                    "tinyint", "smallint", "int", "integer", "bigint", "long", "short", "byte",
+                    "float", "real", "double", "decimal", "numeric"
+                }
+                if dtype not in numeric_types:
+                    diagnostics.append(
+                        Diagnostic(
+                            "component.properties.heatColumnName",
+                            f"Selected heat column is of type '{dtype}', which is not numeric.",
+                            SeverityLevelEnum.Error
+                        )
+                    )
 
         return diagnostics
 

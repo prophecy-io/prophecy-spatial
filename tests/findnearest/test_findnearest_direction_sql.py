@@ -1,5 +1,5 @@
 import pytest
-from conftest import make_view, render_macro
+from macro_harness import make_view, render_macro
 
 SRC_SCHEMA = [{"name": "id", "dataType": "string"}, {"name": "geom_src", "dataType": "string"}]
 TGT_SCHEMA = [{"name": "id", "dataType": "string"}, {"name": "geom_tgt", "dataType": "string"}]

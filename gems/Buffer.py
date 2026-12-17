@@ -53,7 +53,6 @@ class Buffer(MacroSpec):
         return component.bindPorts(newPorts)
 
     def dialog(self) -> Dialog:
-        help = "Add the input geometry to the result along with the output geometry"
         return Dialog("Buffer").addElement(
             ColumnsLayout(gap="1rem", height="100%")
             .addColumn(
@@ -67,8 +66,9 @@ class Buffer(MacroSpec):
                        variant="warning",
                        _children=[
                            Markdown(
-                               "**This Gem uses Databricks Spatial SQL features currently in Private Preview.**\n\n"
-                               "To enable these capabilities, please contact your Databricks representative. For more information, see the [Databricks Preview Feature Documentation](https://docs.databricks.com/en/admin/workspace-settings/manage-previews.html)."
+                               "**Buffer runs on Databricks only.** It needs Databricks Runtime 17.1 or above, "
+                               "or a Databricks SQL warehouse that is not Classic. "
+                               "See [ST_BUFFER](https://docs.databricks.com/en/sql/language-manual/functions/st_buffer.html)."
                             )
                        ]
                    )   

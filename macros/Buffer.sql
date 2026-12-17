@@ -7,49 +7,38 @@
   search radii, or thickened boundaries around lines and polygons.
 
   Parameters:
-    - relation_name (list): One-element list naming the relation used in FROM (same
-      role as relation_name elsewhere), e.g. ['roads']; default__ uses that name
-      passed through to SQL (add quoting/qualifiers as required by your warehouse).
-    - schema (string): Logged in default__ only; does not affect generated SQL.
-    - geometryColumnName (string): Column holding WKT text; fed to ST_GeomFromText(..., 4326);
-      required (empty → compiler error).
-    - distance (numeric): Buffer distance in kilometers when unit is
-      "kilometers", otherwise treated as miles and converted to meters
-      (×1609.34).
-    - unit (string): "kilometers" or "kms" (case-insensitive, whitespace
-      trimmed) uses distance×1000 as meters; any other value uses
-      miles-to-meters conversion.
+    - relation_name (list): One-element list naming the relation used in FROM, e.g. ['roads'].
+    - schema (string): Not used by the SQL; accepted for compatibility with saved calls.
+    - geometryColumnName (string): Column holding WKT text in longitude/latitude (EPSG:4326);
+      required (empty -> compiler error).
+    - distance (numeric): Buffer distance, applied in Web Mercator (EPSG:3857) metres, so the
+      buffer on the ground is smaller away from the equator (about distance x cos(latitude)).
+    - unit (string): "miles", or "kms"/"kilometers" (case-insensitive, whitespace trimmed).
+      Anything else is treated as miles (distance x 1609.34); kilometers use distance x 1000.
 
   Adapter Support:
-    - Default (Spark/Databricks-style ST_*; ST_Transform 4326↔3857, ST_Buffer in meters)
+    - Default (Databricks ST_* functions)
 
-  Depends on schema parameter:
-    No
+  Macro Call Example:
+    {{ prophecy_spatial.Buffer(['roads'], [], 'geom_wkt', 2, 'kms') }}
 
-  Macro Call Examples:
-    {{ prophecy_spatial.Buffer(['roads'], 'staging', 'geom_wkt', 0.5, 'kilometers') }}
-
-  CTE Usage Example:
-    Macro call (example above):
-      {{ prophecy_spatial.Buffer(['roads'], 'staging', 'geom_wkt', 0.5, 'kilometers') }}
-
-    Resolved query (default__):
-      SELECT
-        geom_wkt as input,
-        ST_AsText(
-          ST_Transform(
-            ST_Buffer(
-              ST_Transform(
-                ST_GeomFromText(geom_wkt, 4326),
-                3857
-              ),
-              500
+  Resolved query (default__):
+    SELECT
+      geom_wkt as input,
+      ST_AsText(
+        ST_Transform(
+          ST_Buffer(
+            ST_Transform(
+              ST_GeomFromText(geom_wkt, 4326),
+              3857
             ),
-            4326
-          )
-        ) as output
-      FROM
-        roads
+            2000
+          ),
+          4326
+        )
+      ) as output
+    FROM
+      roads
 #}
 {% macro Buffer(relation_name, schema, geometryColumnName, distance, unit) -%}
     {{ return(adapter.dispatch('Buffer', 'prophecy_spatial')(relation_name, schema, geometryColumnName, distance, unit)) }}

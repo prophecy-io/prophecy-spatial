@@ -12,8 +12,13 @@ class MatchField(ABC):
 
 
 def parse_literal(text, default):
+    text = str(text).strip()
     try:
-        return ast.literal_eval(str(text).strip())
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    try:
+        return ast.literal_eval(text)
     except (ValueError, SyntaxError):
         return default
 

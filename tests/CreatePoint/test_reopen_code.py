@@ -96,6 +96,12 @@ def test_given_accepted_relation_form_when_loaded_then_relation_name_is_src(rela
     assert loaded.relation_name == ["src"]
 
 
+def test_given_hand_written_json_with_null_when_loaded_then_null_becomes_empty_name():
+    loaded = CreatePoint().loadProperties(saved_call(match_fields='[["lon", "lat", null]]'))
+
+    assert loaded.addFields == [point("lon", "lat", "")]
+
+
 def test_given_unparseable_relation_with_commas_when_loaded_then_it_is_split_on_commas():
     loaded = CreatePoint().loadProperties(saved_call(relation="a,b"))
 

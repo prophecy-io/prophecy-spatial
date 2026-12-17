@@ -77,7 +77,7 @@ def test_given_padded_target_when_validate_then_asks_to_remove_spaces():
     component = component_for(point("lon", "lat", " geom "))
 
     assert validation_messages(component) == [
-        "Row 1: target column name ' geom ' starts or ends with a space. Remove the spaces."
+        "Row 1: target column name ' geom ' starts or ends with a space or tab. Remove them."
     ]
 
 

@@ -159,14 +159,14 @@ class CreatePoint(MacroSpec):
             if target.strip() == "":
                 message = f"Row {row}: Please provide a target column name"
             elif target != target.strip():
-                message = f"Row {row}: target column name '{target}' starts or ends with a space. Remove the spaces."
+                message = f"Row {row}: target column name '{target}' starts or ends with a space or tab. Remove them."
             elif key in input_names:
                 message = f"Row {row}: target column name '{target}' already exists in the input. Choose a new name."
             elif key in used_targets:
                 message = f"Row {row}: target column name '{target}' is already used by row {used_targets[key]}. Choose a new name."
             else:
                 message = None
-            used_targets.setdefault(key, row)
+                used_targets[key] = row
             if message:
                 diagnostics.append(Diagnostic("component.properties.addFields", message, SeverityLevelEnum.Error))
 

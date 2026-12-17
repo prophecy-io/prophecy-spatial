@@ -10,7 +10,8 @@
     - relation_name (list): One-element list naming the relation used in FROM (same
       role as relation_name elsewhere), e.g. ['boundaries']; default__ uses that
       name passed through to SQL.
-    - schema (string): Logged in default__ only; does not affect generated SQL.
+    - schema (list): Upstream columns as [{"name": ..., "dataType": ...}], written by the
+      gem; not used by the SQL.
     - geom_column_name (string): WKT column; ST_GeomFromText(..., 4326);
       required (empty → compiler error).
     - tolerance (numeric): Simplification tolerance in kilometers if unit is
@@ -25,11 +26,11 @@
     No
 
   Macro Call Examples:
-    {{ prophecy_spatial.Simplify(['boundaries'], 'staging', 'geom_wkt', 0.1, 'kilometers') }}
+    {{ prophecy_spatial.Simplify(['boundaries'], [{"name": "geom_wkt", "dataType": "String"}], 'geom_wkt', 0.1, 'kms') }}
 
   CTE Usage Example:
     Macro call (example above):
-      {{ prophecy_spatial.Simplify(['boundaries'], 'staging', 'geom_wkt', 0.1, 'kilometers') }}
+      {{ prophecy_spatial.Simplify(['boundaries'], [{"name": "geom_wkt", "dataType": "String"}], 'geom_wkt', 0.1, 'kms') }}
 
     Resolved query (default__):
       SELECT
@@ -55,11 +56,6 @@
 
 {%- macro default__Simplify(relation_name, schema, geom_column_name, tolerance, unit) -%}
   {% set relation_list = relation_name if relation_name is iterable and relation_name is not string else [relation_name] %}
-  {{ log("relation_name=" ~ relation_name, info=True) }}
-  {{ log("schema=" ~ schema, info=True) }}
-  {{ log("geom_column_name=" ~ geom_column_name, info=True) }}
-  {{ log("tolerance=" ~ tolerance, info=True) }}
-  {{ log("unit=" ~ unit, info=True) }}
 
   {%- if (geom_column_name or '') | trim == '' %}
     {{ exceptions.raise_compiler_error("Simplify: Please select the geometry column.") }}

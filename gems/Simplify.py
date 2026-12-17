@@ -1,6 +1,7 @@
 import ast
 import dataclasses
 import json
+import math
 import re
 from dataclasses import dataclass, field
 
@@ -15,6 +16,25 @@ def string_argument(raw: str) -> str:
     if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "'\"":
         return ast.literal_eval(raw)
     return raw
+
+
+PLAIN_NUMBER = re.compile(r"-?\d+(\.\d+)?([eE][+-]?\d+)?")
+
+
+def finite_float(text: str):
+    try:
+        number = float(text)
+    except ValueError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def tolerance_literal(raw: str) -> str:
+    text = raw.strip()
+    if PLAIN_NUMBER.fullmatch(text):
+        return text
+    number = finite_float(text)
+    return text if number is None else repr(number)
 
 
 class Simplify(MacroSpec):
@@ -108,13 +128,11 @@ class Simplify(MacroSpec):
                 )   
             )
         else:
-            try:
-                float(component.properties.tolerance)
-            except ValueError as e:
+            if finite_float(component.properties.tolerance) is None:
                 diagnostics.append(
                     Diagnostic(
                         "properties.tolerance",
-                        "Field 'Tolerance' must be a float.",
+                        "Tolerance must be a number, for example 0.5.",
                         SeverityLevelEnum.Error
                     )
                 )
@@ -155,7 +173,7 @@ class Simplify(MacroSpec):
             str(props.relation_name),
             props.schema,
             jinja_string(props.geom_column_name),
-            str(props.tolerance),
+            tolerance_literal(props.tolerance),
             jinja_string(props.unit)
         ]
 

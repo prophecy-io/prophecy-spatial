@@ -68,8 +68,6 @@ class PolyBuild(MacroSpec):
                                             .bindProperty("buildMethod")
                                         )
                                         .addColumn()
-                                        .addColumn()
-                                        .addColumn()
                                     )
                                     .addElement(
                                         ColumnsLayout(gap="1rem", height="100%")
@@ -83,8 +81,6 @@ class PolyBuild(MacroSpec):
                                                 .bindSchema("component.ports.inputs[0].schema")
                                                 .bindProperty("latitudeColumnName")
                                         )
-                                        .addColumn()
-                                        .addColumn()
                                     )
                                     .addElement(
                                         ColumnsLayout(gap="1rem", height="100%")
@@ -94,8 +90,6 @@ class PolyBuild(MacroSpec):
                                                 .bindProperty("groupColumnName")
                                         )
                                         .addColumn()
-                                        .addColumn()
-                                        .addColumn()
                                     )
                                     .addElement(
                                         ColumnsLayout(gap="1rem", height="100%")
@@ -104,8 +98,6 @@ class PolyBuild(MacroSpec):
                                                 .bindSchema("component.ports.inputs[0].schema")
                                                 .bindProperty("sequenceColumnName")
                                         )
-                                        .addColumn()
-                                        .addColumn()
                                         .addColumn()
                                     )
                         )
